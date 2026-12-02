@@ -6,6 +6,7 @@ import Link from 'next/link';
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
 
 type ActiveTab = 'lecturer' | 'student';
+type StatusFilter = 'all' | 'graded' | 'ungraded';
 
 interface UserSummary {
   id: number;
@@ -114,6 +115,76 @@ interface StudentGradesResponse {
   grades: StudentGradeRecord[];
 }
 
+interface LetterGradeInfo {
+  letter: string;
+  label: string;
+  badgeClass: string;
+}
+
+function getLetterGrade(score: number): LetterGradeInfo {
+  if (score >= 85) {
+    return {
+      letter: 'A',
+      label: 'Sangat Baik',
+      badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    };
+  }
+  if (score >= 80) {
+    return {
+      letter: 'A-',
+      label: 'Sangat Baik',
+      badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    };
+  }
+  if (score >= 75) {
+    return {
+      letter: 'B+',
+      label: 'Baik Sekali',
+      badgeClass: 'bg-teal-100 text-teal-800 border-teal-300',
+    };
+  }
+  if (score >= 70) {
+    return {
+      letter: 'B',
+      label: 'Baik',
+      badgeClass: 'bg-sky-100 text-sky-800 border-sky-300',
+    };
+  }
+  if (score >= 65) {
+    return {
+      letter: 'B-',
+      label: 'Cukup Baik',
+      badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+    };
+  }
+  if (score >= 60) {
+    return {
+      letter: 'C+',
+      label: 'Cukup',
+      badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
+    };
+  }
+  if (score >= 55) {
+    return {
+      letter: 'C',
+      label: 'Cukup',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    };
+  }
+  if (score >= 45) {
+    return {
+      letter: 'D',
+      label: 'Kurang',
+      badgeClass: 'bg-orange-100 text-orange-800 border-orange-300',
+    };
+  }
+  return {
+    letter: 'E',
+    label: 'Sangat Kurang',
+    badgeClass: 'bg-red-100 text-red-800 border-red-300',
+  };
+}
+
 function formatDateTime(dateStr: string): string {
   try {
     return new Intl.DateTimeFormat('id-ID', {
@@ -125,14 +196,11 @@ function formatDateTime(dateStr: string): string {
   }
 }
 
-function getScoreBadgeClasses(score: number): string {
-  if (score >= 80) {
-    return 'bg-green-100 text-green-800 border-green-200';
-  }
-  if (score >= 60) {
-    return 'bg-blue-100 text-blue-800 border-blue-200';
-  }
-  return 'bg-red-100 text-red-800 border-red-200';
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
 async function parseErrorMessage(
@@ -180,7 +248,11 @@ export default function GradesPage() {
   const [assignmentGrades, setAssignmentGrades] =
     useState<AssignmentGradesResponse | null>(null);
 
-  // Form Beri / Edit Nilai state
+  // Filter tabel Grader Report
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+
+  // Form Input / Edit Nilai state
   const [activeSubmission, setActiveSubmission] =
     useState<AssignmentSubmissionItem | null>(null);
   const [editingGradeId, setEditingGradeId] = useState<number | null>(null);
@@ -209,7 +281,7 @@ export default function GradesPage() {
   const loadingStudentGrades =
     currentStudentKey !== '' && loadedStudentKey !== currentStudentKey;
 
-  // Muat daftar kelas, penilai (dosen/admin), dan mahasiswa
+  // Muat daftar kelas, akun penilai (dosen/admin), dan mahasiswa
   useEffect(() => {
     let ignore = false;
 
@@ -275,7 +347,7 @@ export default function GradesPage() {
     };
   }, []);
 
-  // Muat daftar tugas saat kelas berubah
+  // Muat daftar tugas saat mata kuliah berubah
   useEffect(() => {
     if (!selectedClassId) return;
 
@@ -448,7 +520,12 @@ export default function GradesPage() {
     }
 
     const parsedScore = Number(scoreInput);
-    if (Number.isNaN(parsedScore) || parsedScore < 0 || parsedScore > 100) {
+    if (
+      scoreInput.trim() === '' ||
+      Number.isNaN(parsedScore) ||
+      parsedScore < 0 ||
+      parsedScore > 100
+    ) {
       setError('Nilai harus berupa angka antara 0 sampai 100.');
       return;
     }
@@ -556,590 +633,1170 @@ export default function GradesPage() {
 
   const selectedClassObj = classes.find((c) => c.id === selectedClassId);
   const selectedGraderObj = lecturers.find((l) => l.id === selectedGraderId);
+  const selectedStudentObj = students.find((s) => s.id === selectedStudentId);
+
   const isGraderAuthorized =
     selectedClassObj && selectedGraderObj
       ? selectedGraderObj.role === 'ADMIN' ||
         selectedClassObj.lecturerId === selectedGraderObj.id
       : true;
 
+  const activeAccount =
+    activeTab === 'lecturer' ? selectedGraderObj : selectedStudentObj;
+
+  const parsedPreviewScore =
+    scoreInput.trim() !== '' ? Number(scoreInput) : Number.NaN;
+  const liveLetterPreview =
+    !Number.isNaN(parsedPreviewScore) &&
+    parsedPreviewScore >= 0 &&
+    parsedPreviewScore <= 100
+      ? getLetterGrade(parsedPreviewScore)
+      : null;
+
+  const filteredSubmissions = (assignmentGrades?.submissions ?? []).filter(
+    (sub) => {
+      if (statusFilter === 'graded' && !sub.grade) return false;
+      if (statusFilter === 'ungraded' && sub.grade) return false;
+
+      const keyword = searchQuery.trim().toLowerCase();
+      if (!keyword) return true;
+
+      return (
+        sub.student.name.toLowerCase().includes(keyword) ||
+        sub.student.email.toLowerCase().includes(keyword) ||
+        sub.fileUrl.toLowerCase().includes(keyword)
+      );
+    },
+  );
+
+  const classLinkHref = selectedClassId
+    ? `/classes/${selectedClassId}`
+    : '/classes';
+
+  const assignmentAverageGrade =
+    assignmentGrades && assignmentGrades.summary.averageScore !== null
+      ? getLetterGrade(assignmentGrades.summary.averageScore)
+      : null;
+
+  const studentAverageGrade =
+    studentGrades && studentGrades.summary.averageScore !== null
+      ? getLetterGrade(studentGrades.summary.averageScore)
+      : null;
+
   return (
-    <div className="max-w-5xl mx-auto p-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Penilaian &amp; Feedback</h1>
-          <p className="text-sm text-gray-400">
-            Kelola penilaian tugas mahasiswa dan pantau riwayat nilai
-          </p>
-        </div>
-        <Link
-          href="/classes"
-          className="px-4 py-2 border border-gray-300 bg-white text-gray-800 rounded-lg hover:bg-gray-100 text-sm font-medium"
-        >
-          ← Manajemen Kelas
-        </Link>
-      </div>
-
-      {/* Tab Mode Dosen & Mode Mahasiswa */}
-      <div className="flex gap-2 border-b border-gray-200 pb-3">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('lecturer');
-            setError('');
-            setSuccessMessage('');
-          }}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            activeTab === 'lecturer'
-              ? 'bg-blue-600 text-white'
-              : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-100'
-          }`}
-        >
-          Mode Dosen
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('student');
-            setError('');
-            setSuccessMessage('');
-          }}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            activeTab === 'student'
-              ? 'bg-blue-600 text-white'
-              : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-100'
-          }`}
-        >
-          Mode Mahasiswa
-        </button>
-      </div>
-
-      {/* Alert Error & Sukses */}
-      {error && (
-        <div className="p-3 bg-red-100 border border-red-300 text-red-800 rounded-lg text-sm">
-          {error}
-        </div>
-      )}
-
-      {successMessage && (
-        <div className="p-3 bg-green-100 border border-green-300 text-green-800 rounded-lg text-sm">
-          {successMessage}
-        </div>
-      )}
-
-      {initialLoading ? (
-        <p className="text-gray-400">Memuat data penilaian...</p>
-      ) : activeTab === 'lecturer' ? (
-        /* ==================== MODE DOSEN ==================== */
-        <div className="space-y-6">
-          {/* Filter Panel */}
-          <div className="p-5 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm space-y-4">
-            <h2 className="text-base font-semibold text-gray-900">
-              Filter Kelas, Tugas &amp; Akun Penilai
-            </h2>
-            <div className="grid gap-4 md:grid-cols-3">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Pilih Kelas
-                </label>
-                <select
-                  value={selectedClassId}
-                  onChange={(e) => {
-                    const nextId = e.target.value ? Number(e.target.value) : '';
-                    setSelectedClassId(nextId);
-                    setActiveSubmission(null);
-                    setEditingGradeId(null);
-                    if (!nextId) {
-                      setAssignments([]);
-                      setSelectedAssignmentId('');
-                      setAssignmentGrades(null);
-                      setLoadedClassId(null);
-                    }
-                    setError('');
-                    setSuccessMessage('');
-                  }}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 text-sm"
-                >
-                  <option value="">-- Pilih Kelas --</option>
-                  {classes.map((kelas) => (
-                    <option key={kelas.id} value={kelas.id}>
-                      {kelas.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Pilih Tugas
-                </label>
-                <select
-                  value={selectedAssignmentId}
-                  disabled={loadingAssignments || assignments.length === 0}
-                  onChange={(e) => {
-                    const nextAssignmentId = e.target.value
-                      ? Number(e.target.value)
-                      : '';
-                    setSelectedAssignmentId(nextAssignmentId);
-                    setActiveSubmission(null);
-                    setEditingGradeId(null);
-                    if (!nextAssignmentId) {
-                      setAssignmentGrades(null);
-                    }
-                    setError('');
-                    setSuccessMessage('');
-                  }}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 text-sm disabled:bg-gray-100"
-                >
-                  <option value="">
-                    {loadingAssignments
-                      ? 'Memuat tugas...'
-                      : assignments.length === 0
-                        ? 'Belum ada tugas'
-                        : '-- Pilih Tugas --'}
-                  </option>
-                  {assignments.map((assignment) => (
-                    <option key={assignment.id} value={assignment.id}>
-                      {assignment.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Akun Penilai (Simulasi Auth)
-                </label>
-                <select
-                  value={selectedGraderId}
-                  onChange={(e) => {
-                    setSelectedGraderId(
-                      e.target.value ? Number(e.target.value) : '',
-                    );
-                    setError('');
-                    setSuccessMessage('');
-                  }}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 text-sm"
-                >
-                  <option value="">-- Pilih Penilai --</option>
-                  {lecturers.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.name} [{user.role}] ({user.email})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {selectedClassObj && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-xs text-gray-600">
-                <span>
-                  Dosen pengampu kelas:{' '}
-                  <strong className="text-gray-900">
-                    {selectedClassObj.lecturer.name}
-                  </strong>{' '}
-                  ({selectedClassObj.lecturer.email})
+    <div className="min-h-screen flex flex-col bg-[#f4f6f9] text-slate-800">
+      {/* ==================== STICKY TOP NAVBAR PORTAL ==================== */}
+      <header className="sticky top-0 z-30 bg-[#006837] text-white border-b-4 border-amber-400 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          {/* Brand & Primary Links */}
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+            <Link href="/" className="flex items-center gap-2.5">
+              <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-md bg-amber-400 text-slate-900 font-extrabold text-xs tracking-wider shadow-xs">
+                LMS
+              </span>
+              <div className="leading-tight">
+                <span className="block font-bold text-base tracking-tight text-white">
+                  PAW E-Learning
                 </span>
-                {selectedGraderObj && (
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full border font-medium ${
-                      isGraderAuthorized
-                        ? 'bg-green-50 text-green-700 border-green-200'
-                        : 'bg-amber-50 text-amber-800 border-amber-200'
-                    }`}
-                  >
-                    {isGraderAuthorized
-                      ? 'Akun penilai berhak menilai kelas ini'
-                      : 'Akun bukan pengampu kelas ini (uji penolakan 403)'}
-                  </span>
-                )}
+                <span className="hidden sm:block text-[11px] text-emerald-100">
+                  Portal Pembelajaran Akademik
+                </span>
               </div>
-            )}
+            </Link>
+
+            <nav
+              aria-label="Navigasi Portal"
+              className="flex items-center gap-1 text-sm"
+            >
+              <Link
+                href="/"
+                className="px-3 py-1.5 rounded-md text-emerald-100 hover:bg-[#00542c] hover:text-white transition-colors"
+              >
+                Beranda
+              </Link>
+              <Link
+                href="/classes"
+                className="px-3 py-1.5 rounded-md text-emerald-100 hover:bg-[#00542c] hover:text-white transition-colors"
+              >
+                Mata Kuliah
+              </Link>
+              <span
+                aria-current="page"
+                className="px-3 py-1.5 rounded-md bg-[#00542c] text-white font-semibold border border-emerald-400/30"
+              >
+                Buku Nilai
+              </span>
+            </nav>
           </div>
 
-          {/* Ringkasan & Daftar Submission */}
-          {loadingSubmissions ? (
-            <p className="text-gray-400">Memuat daftar pengumpulan tugas...</p>
-          ) : !assignmentGrades ? (
-            <div className="p-8 text-center bg-white text-gray-600 border border-gray-200 rounded-xl shadow-sm">
-              Pilih kelas dan tugas untuk melihat daftar pengumpulan mahasiswa.
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {/* 4 Kartu Ringkasan */}
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="p-5 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm">
-                  <p className="text-xs font-medium text-gray-500 uppercase">
-                    Total Pengumpulan
-                  </p>
-                  <p className="mt-2 text-2xl font-bold text-gray-900">
-                    {assignmentGrades.summary.totalSubmissions}
-                  </p>
+          {/* Active Account & Mode Switcher */}
+          <div className="flex flex-wrap items-center gap-3">
+            {activeAccount && (
+              <div className="hidden md:flex items-center gap-2.5 pr-3 border-r border-emerald-500/40">
+                <div className="w-8 h-8 rounded-full bg-white/15 border border-white/30 flex items-center justify-center text-xs font-bold text-amber-300">
+                  {getInitials(activeAccount.name)}
                 </div>
-
-                <div className="p-5 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm">
-                  <p className="text-xs font-medium text-gray-500 uppercase">
-                    Sudah Dinilai
+                <div className="text-right leading-tight">
+                  <p className="text-xs font-semibold text-white">
+                    {activeAccount.name}
                   </p>
-                  <p className="mt-2 text-2xl font-bold text-green-600">
-                    {assignmentGrades.summary.gradedCount}
+                  <p className="text-[11px] text-emerald-100">
+                    Simulasi: {activeAccount.role ?? (activeTab === 'student' ? 'STUDENT' : 'LECTURER')}
                   </p>
-                </div>
-
-                <div className="p-5 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm">
-                  <p className="text-xs font-medium text-gray-500 uppercase">
-                    Belum Dinilai
-                  </p>
-                  <p className="mt-2 text-2xl font-bold text-amber-600">
-                    {assignmentGrades.summary.ungradedCount}
-                  </p>
-                </div>
-
-                <div className="p-5 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm">
-                  <p className="text-xs font-medium text-gray-500 uppercase">
-                    Rata-rata Nilai
-                  </p>
-                  <p className="mt-2 text-2xl font-bold text-blue-600">
-                    {assignmentGrades.summary.averageScore !== null
-                      ? assignmentGrades.summary.averageScore.toFixed(2)
-                      : '-'}
-                  </p>
-                  {assignmentGrades.summary.highestScore !== null &&
-                    assignmentGrades.summary.lowestScore !== null && (
-                      <p className="mt-1 text-xs text-gray-500">
-                        Tertinggi: {assignmentGrades.summary.highestScore} |
-                        Terendah: {assignmentGrades.summary.lowestScore}
-                      </p>
-                    )}
                 </div>
               </div>
+            )}
 
-              {/* Form Beri / Edit Nilai */}
-              {activeSubmission && (
-                <form
-                  onSubmit={handleGradeSubmit}
-                  className="p-5 bg-white text-gray-900 border border-blue-200 rounded-xl shadow-sm space-y-4"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-lg font-semibold text-gray-900">
-                        {editingGradeId !== null
-                          ? 'Edit Nilai Mahasiswa'
-                          : 'Beri Nilai Mahasiswa'}
-                      </h3>
-                      <p className="text-sm text-gray-600">
-                        Mahasiswa:{' '}
-                        <strong>{activeSubmission.student.name}</strong> (
-                        {activeSubmission.student.email})
-                      </p>
-                    </div>
-                    <span className="text-xs px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                      Submission #{activeSubmission.id}
-                    </span>
-                  </div>
-
-                  <div className="grid gap-4 md:grid-cols-3">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Nilai (0 – 100) *
-                      </label>
-                      <input
-                        type="number"
-                        required
-                        min={0}
-                        max={100}
-                        step="0.01"
-                        value={scoreInput}
-                        onChange={(e) => setScoreInput(e.target.value)}
-                        placeholder="Contoh: 85.5"
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder:text-gray-400"
-                      />
-                    </div>
-
-                    <div className="md:col-span-2">
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Feedback Dosen (Opsional, maks. 2000 karakter)
-                      </label>
-                      <textarea
-                        rows={3}
-                        maxLength={2000}
-                        value={feedbackInput}
-                        onChange={(e) => setFeedbackInput(e.target.value)}
-                        placeholder="Tulis catatan evaluasi atau saran perbaikan untuk mahasiswa..."
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder:text-gray-400"
-                      />
-                      <p className="mt-1 text-right text-xs text-gray-400">
-                        {feedbackInput.length}/2000 karakter
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={closeGradeForm}
-                      className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-100 text-sm"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={submittingGrade}
-                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium"
-                    >
-                      {submittingGrade
-                        ? 'Menyimpan...'
-                        : editingGradeId !== null
-                          ? 'Perbarui Nilai'
-                          : 'Simpan Nilai'}
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* Daftar Submission */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-lg font-semibold">
-                    Daftar Pengumpulan: {assignmentGrades.assignment.title}
-                  </h2>
-                  <span className="text-xs text-gray-400">
-                    Deadline:{' '}
-                    {formatDateTime(assignmentGrades.assignment.deadline)}
-                  </span>
-                </div>
-
-                {assignmentGrades.submissions.length === 0 ? (
-                  <div className="p-8 text-center bg-white text-gray-600 border border-gray-200 rounded-xl shadow-sm">
-                    Belum ada mahasiswa yang mengumpulkan tugas ini.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {assignmentGrades.submissions.map((sub) => (
-                      <div
-                        key={sub.id}
-                        className="p-5 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm space-y-3"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="font-semibold text-gray-900">
-                                {sub.student.name}
-                              </h3>
-                              <span className="text-xs text-gray-500">
-                                ({sub.student.email})
-                              </span>
-                            </div>
-                            <p className="text-xs text-gray-500">
-                              Dikumpulkan: {formatDateTime(sub.submittedAt)} ·
-                              File:{' '}
-                              <code className="px-1.5 py-0.5 bg-gray-100 rounded text-gray-800">
-                                {sub.fileUrl}
-                              </code>
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            {sub.grade ? (
-                              <span
-                                className={`px-3 py-1 rounded-full text-sm font-semibold border ${getScoreBadgeClasses(
-                                  sub.grade.score,
-                                )}`}
-                              >
-                                Nilai: {sub.grade.score}
-                              </span>
-                            ) : (
-                              <span className="px-3 py-1 rounded-full text-xs font-medium border bg-amber-100 text-amber-800 border-amber-200">
-                                Belum Dinilai
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {sub.grade && (
-                          <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg space-y-1 text-sm">
-                            <p className="text-gray-800">
-                              <span className="font-medium text-gray-700">
-                                Feedback:
-                              </span>{' '}
-                              {sub.grade.feedback || (
-                                <span className="italic text-gray-500">
-                                  Tidak ada catatan feedback.
-                                </span>
-                              )}
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              Dinilai oleh{' '}
-                              <span className="font-medium text-gray-700">
-                                {sub.grade.grader.name}
-                              </span>{' '}
-                              pada {formatDateTime(sub.grade.gradedAt)}
-                            </p>
-                          </div>
-                        )}
-
-                        <div className="pt-2 border-t border-gray-100 flex justify-end gap-2">
-                          {sub.grade ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openGradeForm(sub)}
-                                className="px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-100"
-                              >
-                                Edit Nilai
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteGrade(sub)}
-                                className="px-3 py-1.5 text-xs font-medium border border-red-200 rounded-lg text-red-600 hover:bg-red-50"
-                              >
-                                Hapus Nilai
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => openGradeForm(sub)}
-                              className="px-3.5 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-                            >
-                              Beri Nilai
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+            <div
+              role="group"
+              aria-label="Pilih Mode Tampilan"
+              className="inline-flex rounded-lg bg-[#00542c] p-1 border border-emerald-400/25"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('lecturer');
+                  setError('');
+                  setSuccessMessage('');
+                }}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                  activeTab === 'lecturer'
+                    ? 'bg-amber-400 text-slate-900 shadow-xs'
+                    : 'text-emerald-100 hover:text-white'
+                }`}
+              >
+                Dosen
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('student');
+                  setError('');
+                  setSuccessMessage('');
+                }}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                  activeTab === 'student'
+                    ? 'bg-amber-400 text-slate-900 shadow-xs'
+                    : 'text-emerald-100 hover:text-white'
+                }`}
+              >
+                Mahasiswa
+              </button>
             </div>
-          )}
+          </div>
         </div>
-      ) : (
-        /* ==================== MODE MAHASISWA ==================== */
-        <div className="space-y-6">
-          {/* Filter Pilih Mahasiswa */}
-          <div className="p-5 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm space-y-3">
-            <label className="block text-sm font-medium text-gray-700">
-              Pilih Mahasiswa
-            </label>
-            <select
-              value={selectedStudentId}
-              onChange={(e) => {
-                const nextStudentId = e.target.value
-                  ? Number(e.target.value)
-                  : '';
-                setSelectedStudentId(nextStudentId);
-                if (!nextStudentId) {
-                  setStudentGrades(null);
-                }
+      </header>
+
+      {/* ==================== MAIN CONTENT ==================== */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+        {/* Breadcrumb Dinamis */}
+        <nav
+          aria-label="Breadcrumb"
+          className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm text-slate-500"
+        >
+          <Link href="/" className="hover:text-[#006837] hover:underline">
+            Beranda
+          </Link>
+          <span className="text-slate-400">/</span>
+          <Link href="/classes" className="hover:text-[#006837] hover:underline">
+            Mata Kuliah
+          </Link>
+          <span className="text-slate-400">/</span>
+          {selectedClassObj ? (
+            <Link
+              href={`/classes/${selectedClassObj.id}`}
+              className="hover:text-[#006837] hover:underline font-medium text-slate-700"
+            >
+              {selectedClassObj.name}
+            </Link>
+          ) : (
+            <span className="font-medium text-slate-700">Semua Kelas</span>
+          )}
+          <span className="text-slate-400">/</span>
+          <span className="font-semibold text-[#006837]">
+            Penilaian &amp; Umpan Balik
+          </span>
+        </nav>
+
+        {/* Course Banner + Sub-tabs ala Moodle */}
+        <section className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+          <div className="p-5 sm:p-6 border-l-4 border-[#006837] flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#006837]">
+                {activeTab === 'lecturer'
+                  ? 'Buku Nilai • Grader Report'
+                  : 'Buku Nilai • User Report'}
+              </p>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+                {activeTab === 'lecturer'
+                  ? selectedClassObj
+                    ? selectedClassObj.name
+                    : 'Penilaian & Umpan Balik Tugas'
+                  : 'Rekap Nilai & Umpan Balik Mahasiswa'}
+              </h1>
+              {activeTab === 'lecturer' ? (
+                <p className="text-sm text-slate-600">
+                  {selectedClassObj ? (
+                    <>
+                      Dosen Pengampu:{' '}
+                      <span className="font-semibold text-slate-800">
+                        {selectedClassObj.lecturer.name}
+                      </span>{' '}
+                      <span className="text-slate-500">
+                        ({selectedClassObj.lecturer.email})
+                      </span>
+                    </>
+                  ) : (
+                    'Pilih mata kuliah dan aktivitas tugas untuk mengelola nilai mahasiswa.'
+                  )}
+                </p>
+              ) : (
+                <p className="text-sm text-slate-600">
+                  {selectedStudentObj ? (
+                    <>
+                      Peserta:{' '}
+                      <span className="font-semibold text-slate-800">
+                        {selectedStudentObj.name}
+                      </span>{' '}
+                      <span className="text-slate-500">
+                        ({selectedStudentObj.email})
+                      </span>
+                    </>
+                  ) : (
+                    'Pantau perolehan skor, huruf mutu, dan catatan evaluasi dosen.'
+                  )}
+                </p>
+              )}
+            </div>
+
+            <Link
+              href={classLinkHref}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:border-[#006837] hover:text-[#006837] text-sm font-medium transition-colors"
+            >
+              Lihat Halaman Kelas
+            </Link>
+          </div>
+
+          {/* Sub-tab Horizontal Moodle */}
+          <div className="px-5 sm:px-6 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center gap-1">
+            <Link
+              href={classLinkHref}
+              className="px-4 py-3 text-sm font-medium text-slate-600 hover:text-[#006837] border-b-2 border-transparent hover:border-slate-300 transition-colors"
+            >
+              Ringkasan Kelas
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('lecturer');
                 setError('');
                 setSuccessMessage('');
               }}
-              className="w-full max-w-md px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 text-sm"
+              className={`px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
+                activeTab === 'lecturer'
+                  ? 'border-[#006837] text-[#006837] bg-white'
+                  : 'border-transparent text-slate-600 hover:text-[#006837]'
+              }`}
             >
-              <option value="">-- Pilih Mahasiswa --</option>
-              {students.map((student) => (
-                <option key={student.id} value={student.id}>
-                  {student.name} ({student.email})
-                </option>
-              ))}
-            </select>
+              Penilaian Dosen
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('student');
+                setError('');
+                setSuccessMessage('');
+              }}
+              className={`px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
+                activeTab === 'student'
+                  ? 'border-[#006837] text-[#006837] bg-white'
+                  : 'border-transparent text-slate-600 hover:text-[#006837]'
+              }`}
+            >
+              Rekap Nilai Mahasiswa
+            </button>
           </div>
+        </section>
 
-          {loadingStudentGrades ? (
-            <p className="text-gray-400">Memuat riwayat nilai mahasiswa...</p>
-          ) : !studentGrades ? (
-            <div className="p-8 text-center bg-white text-gray-600 border border-gray-200 rounded-xl shadow-sm">
-              Pilih mahasiswa untuk melihat riwayat nilai dan feedback dosen.
+        {/* Alert Error & Sukses */}
+        {error && (
+          <div
+            role="alert"
+            className="p-4 bg-red-50 border border-red-200 border-l-4 border-l-red-600 text-red-800 rounded-xl text-sm flex items-start justify-between gap-3"
+          >
+            <div>
+              <span className="font-semibold">Terjadi Kesalahan: </span>
+              {error}
             </div>
-          ) : (
-            <div className="space-y-6">
-              {/* 2 Kartu Ringkasan Mahasiswa */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="p-5 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm">
-                  <p className="text-xs font-medium text-gray-500 uppercase">
-                    Total Tugas Dinilai
-                  </p>
-                  <p className="mt-2 text-2xl font-bold text-gray-900">
-                    {studentGrades.summary.totalGraded}
-                  </p>
-                </div>
+            <button
+              type="button"
+              onClick={() => setError('')}
+              className="text-xs font-semibold text-red-700 hover:underline shrink-0"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
 
-                <div className="p-5 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm">
-                  <p className="text-xs font-medium text-gray-500 uppercase">
-                    Rata-rata Nilai
-                  </p>
-                  <p className="mt-2 text-2xl font-bold text-blue-600">
-                    {studentGrades.summary.averageScore !== null
-                      ? studentGrades.summary.averageScore.toFixed(2)
-                      : '-'}
-                  </p>
-                </div>
+        {successMessage && (
+          <div
+            role="status"
+            className="p-4 bg-emerald-50 border border-emerald-200 border-l-4 border-l-[#006837] text-emerald-900 rounded-xl text-sm flex items-start justify-between gap-3"
+          >
+            <div>
+              <span className="font-semibold">Berhasil: </span>
+              {successMessage}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSuccessMessage('')}
+              className="text-xs font-semibold text-[#006837] hover:underline shrink-0"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
+
+        {initialLoading ? (
+          <div className="p-10 bg-white border border-slate-200 rounded-xl text-center text-slate-500 text-sm">
+            Memuat data portal penilaian...
+          </div>
+        ) : activeTab === 'lecturer' ? (
+          /* ==================== MODE DOSEN (GRADER REPORT) ==================== */
+          <div className="space-y-5">
+            {/* Panel Filter 3 Kolom */}
+            <section className="p-5 bg-white border border-slate-200 rounded-xl shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700">
+                  Pengaturan Mata Kuliah &amp; Penilai
+                </h2>
+                {selectedClassObj && selectedGraderObj && (
+                  <span
+                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                      isGraderAuthorized
+                        ? 'bg-emerald-50 text-[#006837] border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-300'
+                    }`}
+                  >
+                    {isGraderAuthorized
+                      ? 'Terverifikasi sebagai Penilai Kelas'
+                      : 'Bukan Dosen Pengampu (Uji Penolakan 403)'}
+                  </span>
+                )}
               </div>
 
-              {/* Daftar Riwayat Nilai */}
-              {studentGrades.grades.length === 0 ? (
-                <div className="p-8 text-center bg-white text-gray-600 border border-gray-200 rounded-xl shadow-sm">
-                  Belum ada tugas yang dinilai untuk{' '}
-                  <strong>{studentGrades.student.name}</strong>.
+              <div className="grid gap-4 md:grid-cols-3">
+                <div>
+                  <label
+                    htmlFor="select-class"
+                    className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5"
+                  >
+                    Mata Kuliah
+                  </label>
+                  <select
+                    id="select-class"
+                    value={selectedClassId}
+                    onChange={(e) => {
+                      const nextId = e.target.value
+                        ? Number(e.target.value)
+                        : '';
+                      setSelectedClassId(nextId);
+                      setActiveSubmission(null);
+                      setEditingGradeId(null);
+                      setSearchQuery('');
+                      setStatusFilter('all');
+                      if (!nextId) {
+                        setAssignments([]);
+                        setSelectedAssignmentId('');
+                        setAssignmentGrades(null);
+                        setLoadedClassId(null);
+                      }
+                      setError('');
+                      setSuccessMessage('');
+                    }}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-[#006837]/30 focus:border-[#006837]"
+                  >
+                    <option value="">-- Pilih Mata Kuliah --</option>
+                    {classes.map((kelas) => (
+                      <option key={kelas.id} value={kelas.id}>
+                        {kelas.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              ) : (
-                <div className="grid gap-4 md:grid-cols-2">
-                  {studentGrades.grades.map((grade) => (
-                    <div
-                      key={grade.id}
-                      className="p-5 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm flex flex-col justify-between space-y-4"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">
-                              {grade.submission.assignment.class.name}
-                            </p>
-                            <h3 className="text-base font-semibold text-gray-900 mt-0.5">
-                              {grade.submission.assignment.title}
-                            </h3>
-                          </div>
-                          <span
-                            className={`shrink-0 px-3 py-1 rounded-full text-sm font-bold border ${getScoreBadgeClasses(
-                              grade.score,
-                            )}`}
-                          >
-                            {grade.score}
-                          </span>
-                        </div>
 
-                        <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700">
-                          <p className="text-xs font-medium text-gray-500 mb-1">
-                            Feedback Dosen
-                          </p>
-                          <p>
-                            {grade.feedback || (
-                              <span className="italic text-gray-400">
-                                Belum ada catatan feedback dari dosen.
-                              </span>
-                            )}
-                          </p>
-                        </div>
-                      </div>
+                <div>
+                  <label
+                    htmlFor="select-assignment"
+                    className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5"
+                  >
+                    Aktivitas Tugas
+                  </label>
+                  <select
+                    id="select-assignment"
+                    value={selectedAssignmentId}
+                    disabled={loadingAssignments || assignments.length === 0}
+                    onChange={(e) => {
+                      const nextAssignmentId = e.target.value
+                        ? Number(e.target.value)
+                        : '';
+                      setSelectedAssignmentId(nextAssignmentId);
+                      setActiveSubmission(null);
+                      setEditingGradeId(null);
+                      setSearchQuery('');
+                      setStatusFilter('all');
+                      if (!nextAssignmentId) {
+                        setAssignmentGrades(null);
+                      }
+                      setError('');
+                      setSuccessMessage('');
+                    }}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 text-sm disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#006837]/30 focus:border-[#006837]"
+                  >
+                    <option value="">
+                      {loadingAssignments
+                        ? 'Memuat aktivitas tugas...'
+                        : assignments.length === 0
+                          ? 'Belum ada tugas pada kelas ini'
+                          : '-- Pilih Aktivitas Tugas --'}
+                    </option>
+                    {assignments.map((assignment) => (
+                      <option key={assignment.id} value={assignment.id}>
+                        {assignment.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                      <div className="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
-                        <span>
-                          Penilai:{' '}
-                          <strong className="text-gray-800">
-                            {grade.grader.name}
-                          </strong>
-                        </span>
-                        <span>Dinilai: {formatDateTime(grade.gradedAt)}</span>
-                      </div>
+                <div>
+                  <label
+                    htmlFor="select-grader"
+                    className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5"
+                  >
+                    Akun Penilai (Simulasi Auth)
+                  </label>
+                  <select
+                    id="select-grader"
+                    value={selectedGraderId}
+                    onChange={(e) => {
+                      setSelectedGraderId(
+                        e.target.value ? Number(e.target.value) : '',
+                      );
+                      setError('');
+                      setSuccessMessage('');
+                    }}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-[#006837]/30 focus:border-[#006837]"
+                  >
+                    <option value="">-- Pilih Akun Penilai --</option>
+                    {lecturers.map((user) => (
+                      <option key={user.id} value={user.id}>
+                        {user.name} [{user.role}] ({user.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            {/* Panel Form Input / Edit Nilai */}
+            {activeSubmission && (
+              <form
+                onSubmit={handleGradeSubmit}
+                className="p-5 sm:p-6 bg-white border-2 border-[#006837] rounded-xl shadow-md space-y-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-200">
+                  <div className="space-y-1">
+                    <span className="inline-block text-xs font-bold uppercase tracking-wider text-[#006837]">
+                      {editingGradeId !== null
+                        ? 'Formulir Perbarui Penilaian'
+                        : 'Formulir Input Penilaian'}
+                    </span>
+                    <h3 className="text-lg font-bold text-slate-900">
+                      {activeSubmission.student.name}{' '}
+                      <span className="text-sm font-normal text-slate-500">
+                        ({activeSubmission.student.email})
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Submission #{activeSubmission.id} · Berkas:{' '}
+                      <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                        {activeSubmission.fileUrl}
+                      </code>
+                    </p>
+                  </div>
+
+                  {/* Pratinjau Huruf Mutu Real-time */}
+                  <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                    <div className="text-right">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Pratinjau Mutu
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {liveLetterPreview
+                          ? liveLetterPreview.label
+                          : 'Masukkan skor 0–100'}
+                      </p>
                     </div>
-                  ))}
+                    <span
+                      className={`inline-flex items-center justify-center min-w-11 h-10 px-2.5 rounded-lg text-base font-extrabold border ${
+                        liveLetterPreview
+                          ? liveLetterPreview.badgeClass
+                          : 'bg-white text-slate-400 border-slate-200'
+                      }`}
+                    >
+                      {liveLetterPreview ? liveLetterPreview.letter : '–'}
+                    </span>
+                  </div>
                 </div>
-              )}
-            </div>
-          )}
+
+                <div className="grid gap-4 md:grid-cols-3">
+                  <div>
+                    <label
+                      htmlFor="input-score"
+                      className="block text-sm font-semibold text-slate-700 mb-1.5"
+                    >
+                      Nilai Angka (0 – 100) *
+                    </label>
+                    <input
+                      id="input-score"
+                      type="number"
+                      required
+                      min={0}
+                      max={100}
+                      step="0.01"
+                      value={scoreInput}
+                      onChange={(e) => setScoreInput(e.target.value)}
+                      placeholder="Contoh: 87.5"
+                      className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 text-base font-semibold placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#006837]/30 focus:border-[#006837]"
+                    />
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      Rentang 0 sampai 100 (maks. 2 angka desimal).
+                    </p>
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label
+                      htmlFor="input-feedback"
+                      className="block text-sm font-semibold text-slate-700 mb-1.5"
+                    >
+                      Umpan Balik / Catatan Dosen
+                    </label>
+                    <textarea
+                      id="input-feedback"
+                      rows={3}
+                      maxLength={2000}
+                      value={feedbackInput}
+                      onChange={(e) => setFeedbackInput(e.target.value)}
+                      placeholder="Tuliskan catatan evaluasi, apresiasi, atau arahan perbaikan untuk mahasiswa..."
+                      className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#006837]/30 focus:border-[#006837]"
+                    />
+                    <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
+                      <span>
+                        Penilai aktif:{' '}
+                        <strong className="text-slate-700">
+                          {selectedGraderObj?.name ?? 'Belum dipilih'}
+                        </strong>
+                      </span>
+                      <span>{feedbackInput.length}/2000 karakter</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={closeGradeForm}
+                    className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-100 text-sm font-medium transition-colors"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingGrade}
+                    className="px-5 py-2 bg-[#006837] hover:bg-[#00542c] text-white rounded-lg disabled:opacity-50 text-sm font-semibold transition-colors shadow-xs"
+                  >
+                    {submittingGrade
+                      ? 'Menyimpan...'
+                      : editingGradeId !== null
+                        ? 'Simpan Perubahan Nilai'
+                        : 'Simpan Nilai'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Blok Grading Summary & Tabel Pengumpulan */}
+            {loadingSubmissions ? (
+              <div className="p-10 bg-white border border-slate-200 rounded-xl text-center text-slate-500 text-sm">
+                Memuat ringkasan penilaian dan daftar pengumpulan...
+              </div>
+            ) : !assignmentGrades ? (
+              <div className="p-10 bg-white border border-slate-200 rounded-xl text-center text-slate-500 text-sm">
+                Pilih mata kuliah dan aktivitas tugas untuk menampilkan Grader
+                Report.
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {/* Ringkasan Penilaian (Grading Summary) 5 Kolom */}
+                <section className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+                  <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">
+                        Ringkasan Penilaian — {assignmentGrades.assignment.title}
+                      </h2>
+                      {assignmentGrades.assignment.description && (
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {assignmentGrades.assignment.description}
+                        </p>
+                      )}
+                    </div>
+                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+                      Batas Waktu:{' '}
+                      {formatDateTime(assignmentGrades.assignment.deadline)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+                    <div className="p-4 sm:p-5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Total Dikumpulkan
+                      </p>
+                      <p className="mt-2 text-2xl font-extrabold text-slate-900">
+                        {assignmentGrades.summary.totalSubmissions}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Pengumpulan aktif
+                      </p>
+                    </div>
+
+                    <div className="p-4 sm:p-5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Sudah Dinilai
+                      </p>
+                      <p className="mt-2 text-2xl font-extrabold text-[#006837]">
+                        {assignmentGrades.summary.gradedCount}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Selesai dievaluasi
+                      </p>
+                    </div>
+
+                    <div className="p-4 sm:p-5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Perlu Dinilai
+                      </p>
+                      <p className="mt-2 text-2xl font-extrabold text-amber-600">
+                        {assignmentGrades.summary.ungradedCount}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Menunggu penilaian
+                      </p>
+                    </div>
+
+                    <div className="p-4 sm:p-5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Rata-rata Kelas
+                      </p>
+                      <div className="mt-2 flex items-center gap-2">
+                        <span className="text-2xl font-extrabold text-slate-900">
+                          {assignmentGrades.summary.averageScore !== null
+                            ? assignmentGrades.summary.averageScore.toFixed(2)
+                            : '–'}
+                        </span>
+                        {assignmentAverageGrade && (
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-xs font-bold border ${assignmentAverageGrade.badgeClass}`}
+                          >
+                            {assignmentAverageGrade.letter}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Skala 0 – 100
+                      </p>
+                    </div>
+
+                    <div className="p-4 sm:p-5 col-span-2 sm:col-span-1">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Tertinggi / Terendah
+                      </p>
+                      <p className="mt-2 text-xl font-extrabold text-slate-900">
+                        {assignmentGrades.summary.highestScore !== null &&
+                        assignmentGrades.summary.lowestScore !== null
+                          ? `${assignmentGrades.summary.highestScore} / ${assignmentGrades.summary.lowestScore}`
+                          : '–'}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Rentang capaian
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Tabel Daftar Pengumpulan Mahasiswa */}
+                <section className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+                  <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">
+                        Daftar Pengumpulan Mahasiswa
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Menampilkan {filteredSubmissions.length} dari{' '}
+                        {assignmentGrades.submissions.length} pengumpulan
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Cari nama, email, atau berkas..."
+                        aria-label="Cari pengumpulan mahasiswa"
+                        className="flex-1 sm:w-64 px-3 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-800 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#006837]/30 focus:border-[#006837]"
+                      />
+                      <select
+                        value={statusFilter}
+                        onChange={(e) =>
+                          setStatusFilter(e.target.value as StatusFilter)
+                        }
+                        aria-label="Filter status penilaian"
+                        className="px-3 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-[#006837]/30 focus:border-[#006837]"
+                      >
+                        <option value="all">Semua Status</option>
+                        <option value="graded">Sudah Dinilai</option>
+                        <option value="ungraded">Belum Dinilai</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {filteredSubmissions.length === 0 ? (
+                    <div className="p-10 text-center text-sm text-slate-500">
+                      {assignmentGrades.submissions.length === 0
+                        ? 'Belum ada mahasiswa yang mengumpulkan tugas ini.'
+                        : 'Tidak ada pengumpulan yang cocok dengan pencarian atau filter status.'}
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wide text-slate-600">
+                            <th className="py-3 px-4">Mahasiswa</th>
+                            <th className="py-3 px-4">Status &amp; Berkas</th>
+                            <th className="py-3 px-4">Nilai / Mutu</th>
+                            <th className="py-3 px-4">Umpan Balik Dosen</th>
+                            <th className="py-3 px-4 text-right">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 text-sm">
+                          {filteredSubmissions.map((sub) => {
+                            const gradeInfo = sub.grade
+                              ? getLetterGrade(sub.grade.score)
+                              : null;
+                            const isSelectedRow =
+                              activeSubmission?.id === sub.id;
+
+                            return (
+                              <tr
+                                key={sub.id}
+                                className={
+                                  isSelectedRow
+                                    ? 'bg-emerald-50/50'
+                                    : 'hover:bg-slate-50/80 transition-colors'
+                                }
+                              >
+                                {/* Kolom Mahasiswa */}
+                                <td className="py-3.5 px-4 align-top">
+                                  <div className="flex items-start gap-2.5">
+                                    <span className="mt-0.5 inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#006837]/10 text-[#006837] font-bold text-xs shrink-0">
+                                      {getInitials(sub.student.name)}
+                                    </span>
+                                    <div>
+                                      <p className="font-semibold text-slate-900">
+                                        {sub.student.name}
+                                      </p>
+                                      <p className="text-xs text-slate-500">
+                                        {sub.student.email}
+                                      </p>
+                                    </div>
+                                  </div>
+                                </td>
+
+                                {/* Kolom Status & Berkas */}
+                                <td className="py-3.5 px-4 align-top space-y-1.5">
+                                  <div>
+                                    {sub.grade ? (
+                                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                        Sudah Dinilai
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+                                        Belum Dinilai
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-slate-600 break-all">
+                                    <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                                      {sub.fileUrl}
+                                    </code>
+                                  </p>
+                                  <p className="text-[11px] text-slate-500">
+                                    Diunggah: {formatDateTime(sub.submittedAt)}
+                                  </p>
+                                </td>
+
+                                {/* Kolom Nilai / Mutu */}
+                                <td className="py-3.5 px-4 align-top whitespace-nowrap">
+                                  {sub.grade && gradeInfo ? (
+                                    <div className="space-y-1">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-base font-extrabold text-slate-900">
+                                          {sub.grade.score}
+                                        </span>
+                                        <span
+                                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold border ${gradeInfo.badgeClass}`}
+                                        >
+                                          {gradeInfo.letter}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-slate-500">
+                                        {gradeInfo.label}
+                                      </p>
+                                      <p className="text-[11px] text-slate-400">
+                                        Oleh {sub.grade.grader.name}
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    <span className="text-slate-400 text-sm">
+                                      – / –
+                                    </span>
+                                  )}
+                                </td>
+
+                                {/* Kolom Umpan Balik Dosen */}
+                                <td className="py-3.5 px-4 align-top max-w-xs">
+                                  {sub.grade ? (
+                                    <div className="space-y-1">
+                                      <p className="text-sm text-slate-700 whitespace-pre-line">
+                                        {sub.grade.feedback || (
+                                          <span className="italic text-slate-400">
+                                            Tidak ada catatan umpan balik.
+                                          </span>
+                                        )}
+                                      </p>
+                                      <p className="text-[11px] text-slate-400">
+                                        Dinilai:{' '}
+                                        {formatDateTime(sub.grade.gradedAt)}
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs italic text-slate-400">
+                                      Belum ada evaluasi
+                                    </span>
+                                  )}
+                                </td>
+
+                                {/* Kolom Aksi */}
+                                <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    {sub.grade ? (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => openGradeForm(sub)}
+                                          className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#006837] text-[#006837] bg-white hover:bg-emerald-50 transition-colors"
+                                        >
+                                          Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleDeleteGrade(sub)
+                                          }
+                                          className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-red-200 text-red-600 bg-white hover:bg-red-50 transition-colors"
+                                        >
+                                          Hapus
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => openGradeForm(sub)}
+                                        className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#006837] hover:bg-[#00542c] text-white transition-colors shadow-xs"
+                                      >
+                                        Nilai
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* ==================== MODE MAHASISWA (USER REPORT) ==================== */
+          <div className="space-y-5">
+            {/* Panel Pilih Mahasiswa + Ringkasan */}
+            <section className="p-5 bg-white border border-slate-200 rounded-xl shadow-xs grid gap-4 lg:grid-cols-12 items-center">
+              <div className="lg:col-span-6">
+                <label
+                  htmlFor="select-student"
+                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5"
+                >
+                  Pilih Akun Mahasiswa
+                </label>
+                <select
+                  id="select-student"
+                  value={selectedStudentId}
+                  onChange={(e) => {
+                    const nextStudentId = e.target.value
+                      ? Number(e.target.value)
+                      : '';
+                    setSelectedStudentId(nextStudentId);
+                    if (!nextStudentId) {
+                      setStudentGrades(null);
+                    }
+                    setError('');
+                    setSuccessMessage('');
+                  }}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-[#006837]/30 focus:border-[#006837]"
+                >
+                  <option value="">-- Pilih Mahasiswa --</option>
+                  {students.map((student) => (
+                    <option key={student.id} value={student.id}>
+                      {student.name} ({student.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="lg:col-span-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Tugas Dinilai
+                </p>
+                <p className="mt-1 text-2xl font-extrabold text-slate-900">
+                  {studentGrades ? studentGrades.summary.totalGraded : '–'}
+                </p>
+              </div>
+
+              <div className="lg:col-span-3 p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-200">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#006837]">
+                  Rata-rata Nilai
+                </p>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="text-2xl font-extrabold text-slate-900">
+                    {studentGrades && studentGrades.summary.averageScore !== null
+                      ? studentGrades.summary.averageScore.toFixed(2)
+                      : '–'}
+                  </span>
+                  {studentAverageGrade && (
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-xs font-bold border ${studentAverageGrade.badgeClass}`}
+                    >
+                      {studentAverageGrade.letter}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Tabel Laporan Nilai (Moodle User Report) */}
+            {loadingStudentGrades ? (
+              <div className="p-10 bg-white border border-slate-200 rounded-xl text-center text-slate-500 text-sm">
+                Memuat laporan nilai mahasiswa...
+              </div>
+            ) : !studentGrades ? (
+              <div className="p-10 bg-white border border-slate-200 rounded-xl text-center text-slate-500 text-sm">
+                Pilih mahasiswa untuk melihat laporan nilai dan umpan balik
+                dosen.
+              </div>
+            ) : (
+              <section className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+                <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">
+                      Laporan Nilai — {studentGrades.student.name}
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      {studentGrades.student.email}
+                    </p>
+                  </div>
+                  {studentAverageGrade && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${studentAverageGrade.badgeClass}`}
+                    >
+                      Predikat Rata-rata: {studentAverageGrade.letter} (
+                      {studentAverageGrade.label})
+                    </span>
+                  )}
+                </div>
+
+                {studentGrades.grades.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-slate-500">
+                    Belum ada aktivitas tugas yang dinilai untuk{' '}
+                    <strong className="text-slate-700">
+                      {studentGrades.student.name}
+                    </strong>
+                    .
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wide text-slate-600">
+                          <th className="py-3 px-4">Item Penilaian</th>
+                          <th className="py-3 px-4 text-right">Nilai</th>
+                          <th className="py-3 px-4 text-center">Rentang</th>
+                          <th className="py-3 px-4 text-center">Huruf Mutu</th>
+                          <th className="py-3 px-4">Penilai &amp; Waktu</th>
+                          <th className="py-3 px-4">Umpan Balik Dosen</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 text-sm">
+                        {studentGrades.grades.map((grade) => {
+                          const letterInfo = getLetterGrade(grade.score);
+
+                          return (
+                            <tr
+                              key={grade.id}
+                              className="hover:bg-slate-50/80 transition-colors"
+                            >
+                              {/* Item Penilaian */}
+                              <td className="py-3.5 px-4 align-top space-y-1">
+                                <p className="text-xs font-bold uppercase tracking-wide text-[#006837]">
+                                  {grade.submission.assignment.class.name}
+                                </p>
+                                <p className="font-semibold text-slate-900">
+                                  {grade.submission.assignment.title}
+                                </p>
+                                <p className="text-xs text-slate-500 break-all">
+                                  Berkas:{' '}
+                                  <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                                    {grade.submission.fileUrl}
+                                  </code>
+                                </p>
+                              </td>
+
+                              {/* Nilai */}
+                              <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                                <span className="text-base font-extrabold text-slate-900">
+                                  {grade.score}
+                                </span>
+                              </td>
+
+                              {/* Rentang */}
+                              <td className="py-3.5 px-4 align-top text-center whitespace-nowrap text-slate-500 text-xs font-medium">
+                                0 – 100
+                              </td>
+
+                              {/* Huruf Mutu */}
+                              <td className="py-3.5 px-4 align-top text-center whitespace-nowrap">
+                                <div className="inline-flex flex-col items-center gap-0.5">
+                                  <span
+                                    className={`inline-flex items-center justify-center min-w-10 px-2.5 py-0.5 rounded-md text-xs font-extrabold border ${letterInfo.badgeClass}`}
+                                  >
+                                    {letterInfo.letter}
+                                  </span>
+                                  <span className="text-[11px] text-slate-500">
+                                    {letterInfo.label}
+                                  </span>
+                                </div>
+                              </td>
+
+                              {/* Penilai & Waktu */}
+                              <td className="py-3.5 px-4 align-top whitespace-nowrap">
+                                <p className="font-medium text-slate-800">
+                                  {grade.grader.name}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {formatDateTime(grade.gradedAt)}
+                                </p>
+                              </td>
+
+                              {/* Umpan Balik Dosen */}
+                              <td className="py-3.5 px-4 align-top max-w-sm">
+                                {grade.feedback ? (
+                                  <p className="text-sm text-slate-700 whitespace-pre-line">
+                                    {grade.feedback}
+                                  </p>
+                                ) : (
+                                  <span className="text-xs italic text-slate-400">
+                                    Belum ada catatan umpan balik dari dosen.
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot>
+                        <tr className="bg-emerald-50/70 border-t-2 border-[#006837]/30 font-semibold text-sm">
+                          <td className="py-3.5 px-4 text-slate-900">
+                            Rata-rata Keseluruhan
+                            <span className="block text-xs font-normal text-slate-600">
+                              Berdasarkan {studentGrades.summary.totalGraded}{' '}
+                              tugas dinilai
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-right text-base font-extrabold text-[#006837] whitespace-nowrap">
+                            {studentGrades.summary.averageScore !== null
+                              ? studentGrades.summary.averageScore.toFixed(2)
+                              : '–'}
+                          </td>
+                          <td className="py-3.5 px-4 text-center text-xs text-slate-600 whitespace-nowrap">
+                            0 – 100
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            {studentAverageGrade ? (
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-extrabold border ${studentAverageGrade.badgeClass}`}
+                              >
+                                {studentAverageGrade.letter}
+                              </span>
+                            ) : (
+                              '–'
+                            )}
+                          </td>
+                          <td
+                            colSpan={2}
+                            className="py-3.5 px-4 text-xs font-normal text-slate-600"
+                          >
+                            {studentAverageGrade
+                              ? `Predikat capaian keseluruhan: ${studentAverageGrade.label}`
+                              : 'Belum ada nilai untuk dihitung'}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* ==================== FOOTER RINGKAS ==================== */}
+      <footer className="mt-auto bg-white border-t border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <p className="font-medium text-slate-700">
+            PAW E-Learning • Modul Penilaian &amp; Umpan Balik
+          </p>
+          <p className="text-slate-500">
+            Skala Huruf Mutu:{' '}
+            <span className="font-semibold text-slate-700">
+              A ≥85 • B ≥70 • C ≥55 • D ≥45 • E &lt;45
+            </span>
+          </p>
         </div>
-      )}
+      </footer>
     </div>
   );
 }
