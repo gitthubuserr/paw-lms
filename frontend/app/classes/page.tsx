@@ -38,28 +38,42 @@ export default function ClassesPage() {
   const [lecturerId, setLecturerId] = useState<number | ''>('');
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [resClasses, resLecturers] = await Promise.all([
-        fetch(`${API_URL}/classes`),
-        fetch(`${API_URL}/classes/lecturers`),
-      ]);
-      if (!resClasses.ok) throw new Error('Gagal memuat daftar kelas');
-      setClasses(await resClasses.json());
-      if (resLecturers.ok) {
-        setLecturers(await resLecturers.json());
-      }
-    } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    let ignore = false;
+
+    async function loadClasses() {
+      try {
+        const [resClasses, resLecturers] = await Promise.all([
+          fetch(`${API_URL}/classes`),
+          fetch(`${API_URL}/classes/lecturers`),
+        ]);
+        if (!resClasses.ok) throw new Error('Gagal memuat daftar kelas');
+        const classesData: ClassItem[] = await resClasses.json();
+        const lecturersData: Lecturer[] = resLecturers.ok
+          ? await resLecturers.json()
+          : [];
+        if (ignore) return;
+        setClasses(classesData);
+        setLecturers(lecturersData);
+      } catch (err: unknown) {
+        if (!ignore) {
+          setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadClasses();
+
+    return () => {
+      ignore = true;
+    };
+  }, [refreshKey]);
 
   const openCreateForm = () => {
     setEditingId(null);
@@ -100,14 +114,19 @@ export default function ClassesPage() {
       });
 
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.message || 'Gagal menyimpan data kelas');
+        const errData: { message?: string | string[] } = await res.json();
+        const msg = Array.isArray(errData.message)
+          ? errData.message.join(', ')
+          : errData.message;
+        throw new Error(msg || 'Gagal menyimpan data kelas');
       }
 
       setIsFormOpen(false);
-      await fetchData();
-    } catch (err: any) {
-      setError(Array.isArray(err.message) ? err.message.join(', ') : err.message);
+      setRefreshKey((prev) => prev + 1);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'Gagal menyimpan data kelas',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -124,9 +143,9 @@ export default function ClassesPage() {
         method: 'DELETE',
       });
       if (!res.ok) throw new Error('Gagal menghapus kelas');
-      await fetchData();
-    } catch (err: any) {
-      setError(err.message);
+      setRefreshKey((prev) => prev + 1);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus kelas');
     }
   };
 

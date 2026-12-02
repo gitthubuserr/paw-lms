@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 
@@ -24,7 +24,7 @@ interface ClassDetail {
   assignments: { id: number; title: string; deadline: string }[];
 }
 
-export default function ClassDetailPage() {
+function ClassDetailContent() {
   const params = useParams();
   const id = params.id;
   const [data, setData] = useState<ClassDetail | null>(null);
@@ -123,5 +123,15 @@ export default function ClassDetailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ClassDetailPage() {
+  return (
+    <Suspense
+      fallback={<div className="p-6 text-gray-300">Memuat detail kelas...</div>}
+    >
+      <ClassDetailContent />
+    </Suspense>
   );
 }
