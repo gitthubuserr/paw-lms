@@ -19,6 +19,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
 
   const port = Number(process.env.PORT ?? 3001);
+  app.enableCors();
   await app.listen(port, '0.0.0.0');
 
   console.log(`Backend running on http://0.0.0.0:${port}/api`);
