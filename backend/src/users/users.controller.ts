@@ -1,5 +1,20 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiCookieAuth,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { ACCESS_COOKIE } from '../common/constants';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -20,28 +35,33 @@ import { UsersService } from './users.service';
 export class UsersController {
   constructor(private readonly users: UsersService) {}
 
-  // ---- Profil sendiri (semua role). Harus di atas ':id' agar 'me' tidak dianggap id. ----
   @Patch('me/profile')
   @ApiOperation({ summary: 'Ubah nama profil sendiri' })
-  async updateProfile(@CurrentUser() user: SafeUser, @Body() dto: UpdateProfileDto) {
+  async updateProfile(
+    @CurrentUser() user: SafeUser,
+    @Body() dto: UpdateProfileDto,
+  ) {
     return { user: await this.users.updateProfile(user.id, dto) };
   }
 
   @Patch('me/password')
   @ApiOperation({ summary: 'Ubah kata sandi sendiri' })
-  changePassword(@CurrentUser() user: SafeUser, @Body() dto: ChangePasswordDto) {
+  changePassword(
+    @CurrentUser() user: SafeUser,
+    @Body() dto: ChangePasswordDto,
+  ) {
     return this.users.changePassword(user.id, dto);
   }
 
-  // ---- Untuk modul lain (dropdown dosen / mahasiswa) ----
   @Get('lookup')
   @Roles(Role.ADMIN, Role.LECTURER)
-  @ApiOperation({ summary: 'Daftar ringkas dosen/mahasiswa aktif untuk dropdown' })
+  @ApiOperation({
+    summary: 'Daftar ringkas dosen/mahasiswa aktif untuk dropdown',
+  })
   lookup(@Query() query: LookupUsersDto) {
     return this.users.lookup(query);
   }
 
-  // ---- CRUD pengguna (khusus ADMIN) ----
   @Get()
   @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'Daftar pengguna (pagination, pencarian, filter)' })
@@ -51,7 +71,7 @@ export class UsersController {
 
   @Get(':id')
   @Roles(Role.ADMIN)
-  async findOne(@Param('id', ParseUUIDPipe) id: string) {
+  async findOne(@Param('id', ParseIntPipe) id: number) {
     return { user: await this.users.findOne(id) };
   }
 
@@ -64,13 +84,20 @@ export class UsersController {
 
   @Patch(':id')
   @Roles(Role.ADMIN)
-  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto, @CurrentUser() actor: SafeUser) {
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() actor: SafeUser,
+  ) {
     return { user: await this.users.update(id, dto, actor) };
   }
 
   @Delete(':id')
   @Roles(Role.ADMIN)
-  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: SafeUser) {
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: SafeUser,
+  ) {
     return this.users.remove(id, actor);
   }
 }

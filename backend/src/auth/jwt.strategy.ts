@@ -8,7 +8,7 @@ import { SafeUser, USER_SELECT } from '../common/user';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface JwtPayload {
-  sub: string;
+  sub: number;
   role: string;
 }
 

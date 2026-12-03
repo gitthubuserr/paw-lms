@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { ConflictException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -24,7 +25,7 @@ describe('AuthService', () => {
   });
 
   const baseUser = (over: Record<string, unknown> = {}) => ({
-    id: 'u1',
+    id: 1,
     name: 'Budi',
     email: 'budi@mail.test',
     password: bcrypt.hashSync('Rahasia123', 4),
@@ -38,7 +39,7 @@ describe('AuthService', () => {
 
   describe('register', () => {
     it('selalu membuat role STUDENT dan menyimpan password dalam bentuk hash', async () => {
-      prisma.user.create.mockImplementation(({ data }) => Promise.resolve({ id: 'u1', ...data }));
+      prisma.user.create.mockImplementation(({ data }) => Promise.resolve({ id: 1, ...data }));
       await service.register({ name: 'Budi', email: 'budi@mail.test', password: 'Rahasia123' });
 
       const data = prisma.user.create.mock.calls[0][0].data;
@@ -64,7 +65,7 @@ describe('AuthService', () => {
 
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(result.user).not.toHaveProperty('password');
-      expect(jwt.signAsync).toHaveBeenCalledWith({ sub: 'u1', role: Role.STUDENT });
+      expect(jwt.signAsync).toHaveBeenCalledWith({ sub: 1, role: Role.STUDENT });
     });
 
     it('menolak password salah dengan pesan yang sama seperti email tidak ditemukan', async () => {

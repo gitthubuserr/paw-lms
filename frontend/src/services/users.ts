@@ -19,13 +19,14 @@ export const usersService = {
     const res = await request<{ user: User }>('/users', { method: 'POST', body: input });
     return res.data.user;
   },
-  async update(id: string, input: Partial<UserInput>) {
-    const res = await request<{ user: User }>(`/users/${id}`, { method: 'PATCH', body: input });
-    return res.data.user;
-  },
-  async remove(id: string) {
-    await request(`/users/${id}`, { method: 'DELETE' });
-  },
+  async update(id: number, input: Partial<UserInput>) {
+  const res = await request<{ user: User }>(`/users/${id}`, { method: 'PATCH', body: input });
+  return res.data.user;
+},
+
+async remove(id: number) {
+  await request(`/users/${id}`, { method: 'DELETE' });
+},
   async updateProfile(name: string) {
     const res = await request<{ user: User }>('/users/me/profile', { method: 'PATCH', body: { name } });
     return res.data.user;

@@ -14,25 +14,47 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
 
-  // Di belakang Nginx: percaya header X-Forwarded-For agar rate limit menghitung IP klien asli.
-  if (config.get('TRUST_PROXY') === 'true') app.set('trust proxy', 1);
+  // Konfigurasi reverse proxy
+  if (config.get('TRUST_PROXY') === 'true') {
+    app.set('trust proxy', 1);
+  }
 
+  // Prefix seluruh endpoint API
   app.setGlobalPrefix('api');
+
+  // Middleware keamanan
   app.use(helmet());
   app.use(cookieParser());
-  app.enableCors({ origin: config.get('FRONTEND_ORIGIN') ?? 'http://localhost:3000', credentials: true });
 
+  // Konfigurasi CORS
+  const allowedOrigins = (
+    config.get<string>('FRONTEND_ORIGIN') ?? 'http://localhost:3000'
+  )
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  app.enableCors({
+    origin: allowedOrigins,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    credentials: true,
+  });
+
+  // Validasi request
   app.useGlobalPipes(
     new ValidationPipe({
-      whitelist: true, // buang field yang tidak ada di DTO
-      forbidNonWhitelisted: true, // dan tolak request yang mencoba mengirimnya
-      transform: true, // ubah payload/query jadi instance DTO bertipe
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
     }),
   );
+
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalInterceptors(new ResponseInterceptor());
+
   app.enableShutdownHooks();
 
+  // Dokumentasi Swagger
   if (config.get('NODE_ENV') !== 'production') {
     const doc = new DocumentBuilder()
       .setTitle('LMS Mini API')
@@ -41,11 +63,21 @@ async function bootstrap() {
       .addBearerAuth()
       .addCookieAuth(ACCESS_COOKIE)
       .build();
-    SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, doc));
+
+    SwaggerModule.setup(
+      'api/docs',
+      app,
+      SwaggerModule.createDocument(app, doc),
+    );
   }
 
-  const port = Number(config.get('PORT') ?? 4000);
-  await app.listen(port);
-  new Logger('Bootstrap').log(`API berjalan di http://localhost:${port}/api (docs: /api/docs)`);
+  const port = Number(config.get('PORT') ?? 3001);
+
+  await app.listen(port, '0.0.0.0');
+
+  new Logger('Bootstrap').log(
+    `API berjalan di http://localhost:${port}/api (docs: /api/docs)`,
+  );
 }
-bootstrap();
+
+void bootstrap();

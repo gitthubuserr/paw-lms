@@ -9,7 +9,7 @@ import { Modal } from './Modal';
 interface Props {
   open: boolean;
   user: User | null; // null = mode tambah
-  currentUserId: string;
+  currentUserId: number | null;
   onClose: () => void;
   onSaved: (message: string) => void;
 }

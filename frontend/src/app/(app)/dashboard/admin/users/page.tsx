@@ -190,7 +190,7 @@ export default function UsersPage() {
       <UserFormModal
         open={formOpen}
         user={editing}
-        currentUserId={me?.id ?? ''}
+        currentUserId={me?.id ?? null}
         onClose={() => setFormOpen(false)}
         onSaved={(message) => {
           setFlash(message);
