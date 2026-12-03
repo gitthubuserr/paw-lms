@@ -114,6 +114,12 @@ export default function ClassDetailPage() {
             <Link href="/classes" className="font-medium text-white">
               Daftar Kelas
             </Link>
+            <Link href="/my-classes" className="transition hover:text-white">
+              Kelas Saya
+            </Link>
+            <Link href="/materials" className="transition hover:text-white">
+              Materi
+            </Link>
           </nav>
         </div>
       </header>
@@ -304,16 +310,19 @@ export default function ClassDetailPage() {
           </div>
         )}
 
-        {/* Konten Tab: Materi (Slot Integrasi Modul Materials - Orang 4) */}
+        {/* Konten Tab: Materi (Terhubung ke Modul Materials - Orang 4) */}
         {activeTab === 'materials' && (
           <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-5">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-white">
                 Materi Pembelajaran
               </h2>
-              <span className="rounded border border-slate-700 px-2.5 py-1 text-xs text-slate-400">
-                Modul Materi
-              </span>
+              <Link
+                href={`/materials?classId=${data.id}`}
+                className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+              >
+                + Upload / Kelola Materi
+              </Link>
             </div>
 
             {materials.length === 0 ? (
@@ -327,14 +336,17 @@ export default function ClassDetailPage() {
                     key={m.id}
                     className="flex items-center justify-between py-3 text-sm"
                   >
-                    <span className="font-medium text-slate-200">{m.title}</span>
+                    <Link
+                      href={`/materials/${m.id}`}
+                      className="font-medium text-slate-200 transition hover:text-emerald-400 hover:underline"
+                    >
+                      {m.title}
+                    </Link>
                     <a
-                      href={m.fileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      href={`${API_URL}/materials/${m.id}/download`}
                       className="text-xs font-medium text-emerald-400 hover:underline"
                     >
-                      Unduh / Buka
+                      Unduh Materi
                     </a>
                   </li>
                 ))}

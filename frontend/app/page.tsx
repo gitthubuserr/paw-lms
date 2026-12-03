@@ -19,9 +19,9 @@ export default function HomePage() {
     {
       title: 'Materi Pembelajaran',
       description: 'Akses dan unduh modul perkuliahan dari dosen pengampu.',
-      href: '/classes',
-      status: 'Segera Hadir',
-      available: false,
+      href: '/materials',
+      status: 'Aktif',
+      available: true,
     },
     {
       title: 'Tugas & Penilaian',
@@ -57,6 +57,12 @@ export default function HomePage() {
               className="transition hover:text-white"
             >
               Kelas Saya
+            </Link>
+            <Link
+              href="/materials"
+              className="transition hover:text-white"
+            >
+              Materi
             </Link>
           </nav>
         </div>
