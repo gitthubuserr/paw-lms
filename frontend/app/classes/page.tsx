@@ -30,6 +30,10 @@ export default function ClassesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // State Pencarian & Filter
+  const [searchQuery, setSearchQuery] = useState('');
+  const [lecturerFilter, setLecturerFilter] = useState<string>('ALL');
+
   // State Form Tambah / Edit
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -130,163 +134,244 @@ export default function ClassesPage() {
     }
   };
 
+  // Filter daftar kelas berdasarkan kata kunci & dosen pengampu
+  const filteredClasses = classes.filter((item) => {
+    const query = searchQuery.toLowerCase();
+    const matchesSearch =
+      item.name.toLowerCase().includes(query) ||
+      (item.description && item.description.toLowerCase().includes(query));
+    const matchesLecturer =
+      lecturerFilter === 'ALL' || item.lecturerId === Number(lecturerFilter);
+
+    return matchesSearch && matchesLecturer;
+  });
+
+  const isFiltering = searchQuery.trim() !== '' || lecturerFilter !== 'ALL';
+
   return (
-    <div className="max-w-5xl mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Manajemen Kelas</h1>
-          <p className="text-sm text-gray-400">
-            Kelola daftar mata kuliah dan dosen pengampu
-          </p>
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      {/* Navbar */}
+      <header className="border-b border-slate-800 bg-slate-900/70 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+          <Link href="/" className="flex items-center gap-3">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+            <span className="text-base font-semibold tracking-tight text-white">
+              PAW LMS
+            </span>
+          </Link>
+          <nav className="flex items-center gap-6 text-sm text-slate-300">
+            <Link href="/" className="transition hover:text-white">
+              Beranda
+            </Link>
+            <Link href="/classes" className="font-medium text-white">
+              Daftar Kelas
+            </Link>
+          </nav>
         </div>
-        <button
-          onClick={openCreateForm}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
-        >
-          + Tambah Kelas
-        </button>
-      </div>
+      </header>
 
-      {error && (
-        <div className="p-3 bg-red-100 border border-red-300 text-red-800 rounded-lg text-sm">
-          {error}
+      <main className="mx-auto max-w-5xl space-y-6 px-6 py-8">
+        {/* Header Halaman */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-white">Manajemen Kelas</h1>
+            <p className="text-sm text-slate-400">
+              Kelola daftar mata kuliah dan dosen pengampu
+            </p>
+          </div>
+          <button
+            onClick={openCreateForm}
+            className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
+          >
+            + Tambah Kelas
+          </button>
         </div>
-      )}
 
-      {/* Form Tambah / Edit Kelas */}
-      {isFormOpen && (
-        <form
-          onSubmit={handleSubmit}
-          className="p-5 border border-gray-200 rounded-xl bg-white text-gray-900 shadow-sm space-y-4"
-        >
-          <h2 className="text-lg font-semibold text-gray-900">
-            {editingId ? 'Edit Informasi Kelas' : 'Buat Kelas Baru'}
-          </h2>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Nama Kelas *
-            </label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Pemrograman Aplikasi Web"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder:text-gray-400"
-            />
+        {error && (
+          <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+            {error}
           </div>
+        )}
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Deskripsi
-            </label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Deskripsi singkat mata kuliah (opsional)"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder:text-gray-400"
-            />
-          </div>
+        {/* Form Tambah / Edit Kelas */}
+        {isFormOpen && (
+          <form
+            onSubmit={handleSubmit}
+            className="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-lg"
+          >
+            <h2 className="text-lg font-semibold text-white">
+              {editingId ? 'Edit Informasi Kelas' : 'Buat Kelas Baru'}
+            </h2>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Dosen Pengampu *
-            </label>
-            <select
-              required
-              value={lecturerId}
-              onChange={(e) => setLecturerId(Number(e.target.value))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900"
-            >
-              <option value="">-- Pilih Dosen --</option>
-              {lecturers.map((dosen) => (
-                <option key={dosen.id} value={dosen.id}>
-                  {dosen.name} ({dosen.email})
-                </option>
-              ))}
-            </select>
-          </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-300">
+                Nama Kelas *
+              </label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Contoh: Pemrograman Aplikasi Web"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
 
-          <div className="flex gap-2 justify-end">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-300">
+                Deskripsi
+              </label>
+              <textarea
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Deskripsi singkat mata kuliah (opsional)"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-300">
+                Dosen Pengampu *
+              </label>
+              <select
+                required
+                value={lecturerId}
+                onChange={(e) =>
+                  setLecturerId(e.target.value ? Number(e.target.value) : '')
+                }
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="">-- Pilih Dosen --</option>
+                {lecturers.map((dosen) => (
+                  <option key={dosen.id} value={dosen.id}>
+                    {dosen.name} ({dosen.email})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsFormOpen(false)}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+              >
+                {submitting ? 'Menyimpan...' : 'Simpan Kelas'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Bar Pencarian & Filter */}
+        <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:flex-row sm:items-center">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama atau deskripsi kelas..."
+            className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+          />
+
+          <select
+            value={lecturerFilter}
+            onChange={(e) => setLecturerFilter(e.target.value)}
+            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none sm:w-64"
+          >
+            <option value="ALL">Semua Dosen Pengampu</option>
+            {lecturers.map((dosen) => (
+              <option key={dosen.id} value={String(dosen.id)}>
+                {dosen.name}
+              </option>
+            ))}
+          </select>
+
+          {isFiltering && (
             <button
               type="button"
-              onClick={() => setIsFormOpen(false)}
-              className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-100"
+              onClick={() => {
+                setSearchQuery('');
+                setLecturerFilter('ALL');
+              }}
+              className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800"
             >
-              Batal
+              Reset
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-            >
-              {submitting ? 'Menyimpan...' : 'Simpan Kelas'}
-            </button>
+          )}
+        </div>
+
+        {/* Daftar Kelas */}
+        {loading ? (
+          <p className="text-sm text-slate-400">Memuat data kelas...</p>
+        ) : classes.length === 0 ? (
+          <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-10 text-center text-sm text-slate-400">
+            Belum ada kelas. Klik tombol{' '}
+            <strong className="text-white">+ Tambah Kelas</strong> untuk memulai.
           </div>
-        </form>
-      )}
-
-      {/* Daftar Kelas */}
-      {loading ? (
-        <p className="text-gray-400">Memuat data kelas...</p>
-      ) : classes.length === 0 ? (
-        <div className="p-8 text-center border border-gray-700 rounded-xl text-gray-300">
-          Belum ada kelas. Klik tombol <strong>+ Tambah Kelas</strong> untuk memulai.
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {classes.map((item) => (
-            <div
-              key={item.id}
-              className="p-5 border border-gray-200 rounded-xl bg-white text-gray-900 flex flex-col justify-between space-y-4 shadow-sm"
-            >
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <Link
-                    href={`/classes/${item.id}`}
-                    className="text-lg font-semibold text-blue-600 hover:underline"
-                  >
-                    {item.name}
-                  </Link>
+        ) : filteredClasses.length === 0 ? (
+          <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-10 text-center text-sm text-slate-400">
+            Tidak ada kelas yang sesuai dengan pencarian atau filter dosen.
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {filteredClasses.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-col justify-between space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-5 transition hover:border-slate-700"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <Link
+                      href={`/classes/${item.id}`}
+                      className="text-lg font-semibold text-emerald-400 transition hover:text-emerald-300 hover:underline"
+                    >
+                      {item.name}
+                    </Link>
+                  </div>
+                  <p className="line-clamp-2 text-sm text-slate-400">
+                    {item.description || 'Tidak ada deskripsi.'}
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Dosen:{' '}
+                    <span className="font-medium text-slate-200">
+                      {item.lecturer?.name}
+                    </span>
+                  </p>
                 </div>
-                <p className="text-sm text-gray-600 line-clamp-2">
-                  {item.description || 'Tidak ada deskripsi.'}
-                </p>
-                <p className="text-xs text-gray-500">
-                  Dosen:{' '}
-                  <span className="font-medium text-gray-800">
-                    {item.lecturer?.name}
-                  </span>
-                </p>
-              </div>
 
-              <div className="pt-3 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
-                <div className="flex gap-3">
-                  <span>{item._count?.enrollments ?? 0} Mahasiswa</span>
-                  <span>{item._count?.materials ?? 0} Materi</span>
-                  <span>{item._count?.assignments ?? 0} Tugas</span>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => openEditForm(item)}
-                    className="px-2.5 py-1 border border-gray-300 rounded hover:bg-gray-100 text-gray-700"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => handleDelete(item)}
-                    className="px-2.5 py-1 border border-red-200 rounded hover:bg-red-50 text-red-600"
-                  >
-                    Hapus
-                  </button>
+                <div className="flex items-center justify-between border-t border-slate-800 pt-3 text-xs text-slate-400">
+                  <div className="flex gap-3">
+                    <span>{item._count?.enrollments ?? 0} Mahasiswa</span>
+                    <span>{item._count?.materials ?? 0} Materi</span>
+                    <span>{item._count?.assignments ?? 0} Tugas</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => openEditForm(item)}
+                      className="rounded border border-slate-700 px-2.5 py-1 text-slate-300 transition hover:bg-slate-800 hover:text-white"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => handleDelete(item)}
+                      className="rounded border border-red-500/30 px-2.5 py-1 text-red-400 transition hover:bg-red-500/10"
+                    >
+                      Hapus
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </main>
     </div>
   );
 }
