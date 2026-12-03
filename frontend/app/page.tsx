@@ -12,9 +12,9 @@ export default function HomePage() {
     {
       title: 'Peserta & Enrollment',
       description: 'Pengelolaan daftar mahasiswa yang terdaftar di setiap kelas.',
-      href: '/classes',
-      status: 'Segera Hadir',
-      available: false,
+      href: '/my-classes',
+      status: 'Aktif',
+      available: true,
     },
     {
       title: 'Materi Pembelajaran',
@@ -43,7 +43,7 @@ export default function HomePage() {
             </span>
           </div>
           <nav className="flex items-center gap-6 text-sm text-slate-300">
-            <Link href="/" className="text-white font-medium">
+            <Link href="/" className="font-medium text-white">
               Beranda
             </Link>
             <Link
@@ -51,6 +51,12 @@ export default function HomePage() {
               className="transition hover:text-white"
             >
               Daftar Kelas
+            </Link>
+            <Link
+              href="/my-classes"
+              className="transition hover:text-white"
+            >
+              Kelas Saya
             </Link>
           </nav>
         </div>
@@ -68,12 +74,18 @@ export default function HomePage() {
             Kelola kelas, materi perkuliahan, pengumpulan tugas, dan penilaian
             dalam satu sistem terpusat.
           </p>
-          <div className="mt-6 flex items-center gap-3">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
               href="/classes"
               className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
             >
               Buka Daftar Kelas
+            </Link>
+            <Link
+              href="/my-classes"
+              className="rounded-lg border border-slate-700 bg-slate-900 px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+            >
+              Kelas Saya (Mahasiswa)
             </Link>
           </div>
         </div>
@@ -92,7 +104,7 @@ export default function HomePage() {
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                       item.available
-                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                        ? 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
                         : 'bg-slate-800 text-slate-400'
                     }`}
                   >
@@ -105,12 +117,12 @@ export default function HomePage() {
               </div>
 
               {item.available && (
-                <div className="mt-4 pt-3 border-t border-slate-800/80">
+                <div className="mt-4 border-t border-slate-800/80 pt-3">
                   <Link
                     href={item.href}
                     className="text-xs font-medium text-emerald-400 transition hover:text-emerald-300"
                   >
-                    Masuk ke modul &rarr;
+                    Masuk ke modul →
                   </Link>
                 </div>
               )}
