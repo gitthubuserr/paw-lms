@@ -1,6 +1,10 @@
 import { Controller, Get } from '@nestjs/common';
 import { AppService } from './app.service';
+import { Public } from './common/decorators/public.decorator';
+import { SkipResponseWrap } from './common/decorators/skip-response-wrap.decorator';
 
+@Public()
+@SkipResponseWrap()
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}
@@ -8,14 +12,5 @@ export class AppController {
   @Get()
   getHello(): string {
     return this.appService.getHello();
-  }
-
-  @Get('health')
-  getHealth() {
-    return {
-      status: 'ok',
-      message: 'PAW LMS API is running',
-      timestamp: new Date().toISOString(),
-    };
   }
 }

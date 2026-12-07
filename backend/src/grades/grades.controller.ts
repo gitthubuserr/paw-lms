@@ -13,7 +13,12 @@ import { GradesService } from './grades.service';
 import { CreateGradeDto } from './dto/create-grade.dto';
 import { UpdateGradeDto } from './dto/update-grade.dto';
 import { QueryGradeDto } from './dto/query-grade.dto';
+import { Public } from '../common/decorators/public.decorator';
+import { SkipResponseWrap } from '../common/decorators/skip-response-wrap.decorator';
 
+// TODO: hapus @Public() & @SkipResponseWrap() setelah frontend modul grades terintegrasi AuthProvider & services/api
+@Public()
+@SkipResponseWrap()
 @Controller('grades')
 export class GradesController {
   constructor(private readonly gradesService: GradesService) {}
