@@ -59,34 +59,44 @@ function MaterialsContent() {
   const [externalUrl, setExternalUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [resMaterials, resClasses] = await Promise.all([
-        fetch(`${API_URL}/materials`),
-        fetch(`${API_URL}/classes`),
-      ]);
-      if (!resMaterials.ok) throw new Error('Gagal memuat daftar materi');
-      setMaterials(await resMaterials.json());
-      if (resClasses.ok) {
-        setClasses(await resClasses.json());
+  const [reloadTick, setReloadTick] = useState(0);
+  const fetchData = () => setReloadTick((n) => n + 1);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        setLoading(true);
+        const [resMaterials, resClasses] = await Promise.all([
+          fetch(`${API_URL}/materials`),
+          fetch(`${API_URL}/classes`),
+        ]);
+        if (!resMaterials.ok) throw new Error('Gagal memuat daftar materi');
+        const materialsData = (await resMaterials.json()) as MaterialItem[];
+        const classesData = resClasses.ok
+          ? ((await resClasses.json()) as ClassOption[])
+          : null;
+        if (!cancelled) {
+          setMaterials(materialsData);
+          if (classesData) setClasses(classesData);
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : 'Terjadi kesalahan saat memuat materi';
+          setError(msg);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan saat memuat materi');
-    } finally {
-      setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  useEffect(() => {
-    if (initialClassId && initialClassId !== 'ALL') {
-      setSelectedClassFilter(initialClassId);
-    }
-  }, [initialClassId]);
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadTick]);
 
   const openCreateForm = () => {
     setEditingId(null);
@@ -169,9 +179,11 @@ function MaterialsContent() {
       }
 
       setIsFormOpen(false);
-      await fetchData();
-    } catch (err: any) {
-      setError(Array.isArray(err.message) ? err.message.join(', ') : err.message);
+      fetchData();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Gagal menyimpan materi';
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -188,9 +200,9 @@ function MaterialsContent() {
         method: 'DELETE',
       });
       if (!res.ok) throw new Error('Gagal menghapus materi');
-      await fetchData();
-    } catch (err: any) {
-      setError(err.message);
+      fetchData();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus materi');
     }
   };
 

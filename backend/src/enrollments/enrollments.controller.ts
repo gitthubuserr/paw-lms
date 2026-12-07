@@ -12,7 +12,12 @@ import {
 } from '@nestjs/common';
 import { EnrollmentsService, CurrentUser } from './enrollments.service';
 import { CreateEnrollmentDto } from './dto/create-enrollment.dto';
+import { Public } from '../common/decorators/public.decorator';
+import { SkipResponseWrap } from '../common/decorators/skip-response-wrap.decorator';
 
+// TODO: hapus @Public() & @SkipResponseWrap() setelah frontend modul enrollments terintegrasi AuthProvider & services/api
+@Public()
+@SkipResponseWrap()
 @Controller('enrollments')
 export class EnrollmentsController {
   constructor(private readonly enrollmentsService: EnrollmentsService) {}

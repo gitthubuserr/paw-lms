@@ -4,13 +4,54 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
 import * as fs from 'fs';
 import * as path from 'path';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class MaterialsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private getUploadRoot(): string {
+    return path.resolve(
+      process.env.UPLOAD_DIR ?? path.join(process.cwd(), 'uploads'),
+    );
+  }
+
+  isValidExternalUrl(value: string): boolean {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  private validateFileUrl(fileUrl: string, isUploadedFile: boolean): string {
+    const trimmed = fileUrl.trim();
+    if (!trimmed) {
+      throw new BadRequestException('File atau URL materi wajib disertakan');
+    }
+
+    if (isUploadedFile) {
+      if (
+        !trimmed.startsWith('/uploads/materials/') ||
+        trimmed.includes('..') ||
+        trimmed.includes('\\')
+      ) {
+        throw new BadRequestException('Path file unggahan tidak valid');
+      }
+      return trimmed;
+    }
+
+    if (!this.isValidExternalUrl(trimmed)) {
+      throw new BadRequestException(
+        'URL materi harus diawali http:// atau https://',
+      );
+    }
+
+    return trimmed;
+  }
 
   async findAll(classId?: number) {
     return this.prisma.material.findMany({
@@ -59,49 +100,65 @@ export class MaterialsService {
     classId: number;
     title: string;
     fileUrl: string;
+    isUploadedFile?: boolean;
     lecturerId?: number;
   }) {
-    if (!data.title?.trim()) {
-      throw new BadRequestException('Judul materi wajib diisi');
-    }
-    if (!data.fileUrl?.trim()) {
-      throw new BadRequestException('File atau URL materi wajib disertakan');
-    }
+    const cleanupOnError = () => {
+      if (data.isUploadedFile && data.fileUrl) {
+        this.removeLocalFileIfExists(data.fileUrl);
+      }
+    };
 
-    const targetClass = await this.prisma.class.findUnique({
-      where: { id: data.classId },
-    });
+    try {
+      if (!data.title?.trim()) {
+        throw new BadRequestException('Judul materi wajib diisi');
+      }
 
-    if (!targetClass) {
-      throw new NotFoundException(`Kelas dengan ID ${data.classId} tidak ditemukan`);
-    }
-
-    // Validasi dosen pengampu kelas jika lecturerId dikirim
-    if (data.lecturerId && targetClass.lecturerId !== data.lecturerId) {
-      throw new ForbiddenException(
-        'Hanya dosen pengampu kelas ini yang berhak mengunggah materi',
+      const validatedFileUrl = this.validateFileUrl(
+        data.fileUrl,
+        Boolean(data.isUploadedFile),
       );
-    }
 
-    return this.prisma.material.create({
-      data: {
-        classId: data.classId,
-        title: data.title.trim(),
-        fileUrl: data.fileUrl.trim(),
-      },
-      include: {
-        class: {
-          select: {
-            id: true,
-            name: true,
-            lecturerId: true,
-            lecturer: {
-              select: { id: true, name: true, email: true },
+      const targetClass = await this.prisma.class.findUnique({
+        where: { id: data.classId },
+      });
+
+      if (!targetClass) {
+        throw new NotFoundException(
+          `Kelas dengan ID ${data.classId} tidak ditemukan`,
+        );
+      }
+
+      // Validasi dosen pengampu kelas jika lecturerId dikirim
+      if (data.lecturerId && targetClass.lecturerId !== data.lecturerId) {
+        throw new ForbiddenException(
+          'Hanya dosen pengampu kelas ini yang berhak mengunggah materi',
+        );
+      }
+
+      return await this.prisma.material.create({
+        data: {
+          classId: data.classId,
+          title: data.title.trim(),
+          fileUrl: validatedFileUrl,
+        },
+        include: {
+          class: {
+            select: {
+              id: true,
+              name: true,
+              lecturerId: true,
+              lecturer: {
+                select: { id: true, name: true, email: true },
+              },
             },
           },
         },
-      },
-    });
+      });
+    } catch (error) {
+      cleanupOnError();
+      throw error;
+    }
   }
 
   async update(
@@ -110,51 +167,78 @@ export class MaterialsService {
       title?: string;
       classId?: number;
       fileUrl?: string;
+      isUploadedFile?: boolean;
       lecturerId?: number;
     },
   ) {
-    const existing = await this.findOne(id);
-
-    if (data.lecturerId && existing.class.lecturerId !== data.lecturerId) {
-      throw new ForbiddenException(
-        'Hanya dosen pengampu kelas ini yang berhak mengubah materi',
-      );
-    }
-
-    if (data.classId && data.classId !== existing.classId) {
-      const targetClass = await this.prisma.class.findUnique({
-        where: { id: data.classId },
-      });
-      if (!targetClass) {
-        throw new NotFoundException(`Kelas dengan ID ${data.classId} tidak ditemukan`);
+    const cleanupOnError = () => {
+      if (data.isUploadedFile && data.fileUrl) {
+        this.removeLocalFileIfExists(data.fileUrl);
       }
-    }
+    };
 
-    // Hapus file lokal lama jika diganti file baru
-    if (data.fileUrl && existing.fileUrl !== data.fileUrl) {
-      this.removeLocalFileIfExists(existing.fileUrl);
-    }
+    try {
+      const existing = await this.findOne(id);
 
-    return this.prisma.material.update({
-      where: { id },
-      data: {
-        ...(data.title !== undefined ? { title: data.title.trim() } : {}),
-        ...(data.classId !== undefined ? { classId: data.classId } : {}),
-        ...(data.fileUrl !== undefined ? { fileUrl: data.fileUrl.trim() } : {}),
-      },
-      include: {
-        class: {
-          select: {
-            id: true,
-            name: true,
-            lecturerId: true,
-            lecturer: {
-              select: { id: true, name: true, email: true },
+      if (data.lecturerId && existing.class.lecturerId !== data.lecturerId) {
+        throw new ForbiddenException(
+          'Hanya dosen pengampu kelas ini yang berhak mengubah materi',
+        );
+      }
+
+      if (data.title !== undefined && !data.title.trim()) {
+        throw new BadRequestException('Judul materi wajib diisi');
+      }
+
+      if (data.classId && data.classId !== existing.classId) {
+        const targetClass = await this.prisma.class.findUnique({
+          where: { id: data.classId },
+        });
+        if (!targetClass) {
+          throw new NotFoundException(
+            `Kelas dengan ID ${data.classId} tidak ditemukan`,
+          );
+        }
+      }
+
+      const validatedFileUrl =
+        data.fileUrl !== undefined
+          ? this.validateFileUrl(data.fileUrl, Boolean(data.isUploadedFile))
+          : undefined;
+
+      const updated = await this.prisma.material.update({
+        where: { id },
+        data: {
+          ...(data.title !== undefined ? { title: data.title.trim() } : {}),
+          ...(data.classId !== undefined ? { classId: data.classId } : {}),
+          ...(validatedFileUrl !== undefined
+            ? { fileUrl: validatedFileUrl }
+            : {}),
+        },
+        include: {
+          class: {
+            select: {
+              id: true,
+              name: true,
+              lecturerId: true,
+              lecturer: {
+                select: { id: true, name: true, email: true },
+              },
             },
           },
         },
-      },
-    });
+      });
+
+      // Hapus file lokal lama setelah update DB berhasil jika file diganti
+      if (validatedFileUrl && existing.fileUrl !== validatedFileUrl) {
+        this.removeLocalFileIfExists(existing.fileUrl);
+      }
+
+      return updated;
+    } catch (error) {
+      cleanupOnError();
+      throw error;
+    }
   }
 
   async remove(id: number, lecturerId?: number) {
@@ -166,17 +250,34 @@ export class MaterialsService {
       );
     }
 
+    await this.prisma.material.delete({ where: { id } });
     this.removeLocalFileIfExists(existing.fileUrl);
 
-    await this.prisma.material.delete({ where: { id } });
     return { message: 'Materi berhasil dihapus' };
   }
 
   resolveLocalFilePath(fileUrl: string): string | null {
     if (!fileUrl.startsWith('/uploads/')) return null;
-    const relativePath = fileUrl.replace(/^\/+/, '');
-    const fullPath = path.join(process.cwd(), relativePath);
-    return fs.existsSync(fullPath) ? fullPath : null;
+
+    const uploadRoot = this.getUploadRoot();
+    const relativePath = fileUrl.slice('/uploads/'.length);
+    if (!relativePath || relativePath.includes('\0')) return null;
+
+    const fullPath = path.resolve(uploadRoot, relativePath);
+    if (
+      fullPath === uploadRoot ||
+      !fullPath.startsWith(`${uploadRoot}${path.sep}`)
+    ) {
+      return null;
+    }
+
+    try {
+      return fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()
+        ? fullPath
+        : null;
+    } catch {
+      return null;
+    }
   }
 
   private removeLocalFileIfExists(fileUrl: string) {

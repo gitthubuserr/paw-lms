@@ -1,68 +1,106 @@
-import * as dotenv from 'dotenv';
+import 'dotenv/config';
 import { PrismaClient, Role } from '@prisma/client';
-
-dotenv.config();
+import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
+const BCRYPT_ROUNDS = 12;
+
+async function upsertUser(params: {
+  name: string;
+  email: string;
+  password: string;
+  role: Role;
+  identityNumber?: string;
+}) {
+  const password = await bcrypt.hash(params.password, BCRYPT_ROUNDS);
+  return prisma.user.upsert({
+    where: { email: params.email },
+    // update kosong agar seed idempoten tanpa menimpa perubahan password/profil
+    update: {},
+    create: {
+      name: params.name,
+      email: params.email,
+      password,
+      role: params.role,
+      identityNumber: params.identityNumber,
+    },
+  });
+}
 
 async function main() {
-  // 1. Users: 1 Admin, 2 Lecturer, 2 Student (idempoten via upsert email)
-  const admin = await prisma.user.upsert({
-    where: { email: 'admin@pawlms.ac.id' },
-    update: { name: 'Admin PAW LMS', role: Role.ADMIN },
-    create: {
-      name: 'Admin PAW LMS',
-      email: 'admin@pawlms.ac.id',
-      password: 'seeded-dev-password',
-      role: Role.ADMIN,
-    },
+  const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'admin@lms.test';
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Admin12345';
+
+  // 1. Akun admin utama (aman untuk semua environment)
+  const primaryAdmin = await upsertUser({
+    name: 'Administrator',
+    email: adminEmail,
+    password: adminPassword,
+    role: Role.ADMIN,
+  });
+  console.log(`Admin siap: ${primaryAdmin.email}`);
+
+  if (process.env.NODE_ENV === 'production') {
+    return;
+  }
+
+  // 2. Akun demo Auth & Users
+  await upsertUser({
+    name: 'Dosen Demo',
+    email: 'dosen@lms.test',
+    password: 'Dosen12345',
+    role: Role.LECTURER,
+    identityNumber: '198001012005011001',
+  });
+  await upsertUser({
+    name: 'Mahasiswa Demo',
+    email: 'mahasiswa@lms.test',
+    password: 'Mahasiswa12345',
+    role: Role.STUDENT,
+    identityNumber: '1237050001',
   });
 
-  const dosenPaw = await prisma.user.upsert({
-    where: { email: 'dosen.paw@pawlms.ac.id' },
-    update: { name: 'Dr. Budi Santoso', role: Role.LECTURER },
-    create: {
-      name: 'Dr. Budi Santoso',
-      email: 'dosen.paw@pawlms.ac.id',
-      password: 'seeded-dev-password',
-      role: Role.LECTURER,
-    },
+  // 3. Data sampel PAW LMS (classes, enrollments, assignments, submissions, grades)
+  const admin = await upsertUser({
+    name: 'Admin PAW LMS',
+    email: 'admin@pawlms.ac.id',
+    password: adminPassword,
+    role: Role.ADMIN,
   });
 
-  const dosenLain = await prisma.user.upsert({
-    where: { email: 'dosen.lain@pawlms.ac.id' },
-    update: { name: 'Dr. Sari Wijaya', role: Role.LECTURER },
-    create: {
-      name: 'Dr. Sari Wijaya',
-      email: 'dosen.lain@pawlms.ac.id',
-      password: 'seeded-dev-password',
-      role: Role.LECTURER,
-    },
+  const dosenPaw = await upsertUser({
+    name: 'Dr. Budi Santoso',
+    email: 'dosen.paw@pawlms.ac.id',
+    password: 'Dosen12345',
+    role: Role.LECTURER,
+    identityNumber: '198102022006011002',
   });
 
-  const student1 = await prisma.user.upsert({
-    where: { email: 'mahasiswa1@pawlms.ac.id' },
-    update: { name: 'Andi Pratama', role: Role.STUDENT },
-    create: {
-      name: 'Andi Pratama',
-      email: 'mahasiswa1@pawlms.ac.id',
-      password: 'seeded-dev-password',
-      role: Role.STUDENT,
-    },
+  const dosenLain = await upsertUser({
+    name: 'Dr. Sari Wijaya',
+    email: 'dosen.lain@pawlms.ac.id',
+    password: 'Dosen12345',
+    role: Role.LECTURER,
+    identityNumber: '198203032007012003',
   });
 
-  const student2 = await prisma.user.upsert({
-    where: { email: 'mahasiswa2@pawlms.ac.id' },
-    update: { name: 'Siti Rahmawati', role: Role.STUDENT },
-    create: {
-      name: 'Siti Rahmawati',
-      email: 'mahasiswa2@pawlms.ac.id',
-      password: 'seeded-dev-password',
-      role: Role.STUDENT,
-    },
+  const student1 = await upsertUser({
+    name: 'Andi Pratama',
+    email: 'mahasiswa1@pawlms.ac.id',
+    password: 'Mahasiswa12345',
+    role: Role.STUDENT,
+    identityNumber: '1237050002',
   });
 
-  // 2. Class (idempoten via findFirst)
+  const student2 = await upsertUser({
+    name: 'Siti Rahmawati',
+    email: 'mahasiswa2@pawlms.ac.id',
+    password: 'Mahasiswa12345',
+    role: Role.STUDENT,
+    identityNumber: '1237050003',
+  });
+
+  // 4. Class (idempoten via findFirst)
   let pawClass = await prisma.class.findFirst({
     where: {
       name: 'Pemrograman Aplikasi Web',
@@ -81,7 +119,7 @@ async function main() {
     });
   }
 
-  // 3. Enrollments untuk kedua student (idempoten via unique classId_studentId)
+  // 5. Enrollments untuk kedua student (idempoten via unique classId_studentId)
   await prisma.enrollment.upsert({
     where: {
       classId_studentId: {
@@ -110,7 +148,7 @@ async function main() {
     },
   });
 
-  // 4. Assignments: 2 Tugas (idempoten via findFirst)
+  // 6. Assignments: 2 Tugas (idempoten via findFirst)
   let assignment1 = await prisma.assignment.findFirst({
     where: {
       classId: pawClass.id,
@@ -149,7 +187,7 @@ async function main() {
     });
   }
 
-  // 5. Submissions: 3 Pengumpulan (idempoten via unique assignmentId_studentId)
+  // 7. Submissions: 3 Pengumpulan (idempoten via unique assignmentId_studentId)
   const submission1 = await prisma.submission.upsert({
     where: {
       assignmentId_studentId: {
@@ -201,7 +239,7 @@ async function main() {
     },
   });
 
-  // 6. Grade awal: 1 nilai untuk submission1 (idempoten via unique submissionId)
+  // 8. Grade awal: 1 nilai untuk submission1 (idempoten via unique submissionId)
   const grade1 = await prisma.grade.upsert({
     where: { submissionId: submission1.id },
     update: {
@@ -221,6 +259,7 @@ async function main() {
 
   console.log('Seed PAW LMS berhasil dijalankan:', {
     users: {
+      primaryAdmin: primaryAdmin.email,
       admin: admin.email,
       dosenPaw: dosenPaw.email,
       dosenLain: dosenLain.email,

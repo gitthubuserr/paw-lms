@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-const BACKEND_ORIGIN = API_URL.replace(/\/api\/?$/, '');
 
 interface MaterialDetail {
   id: number;
@@ -24,7 +23,7 @@ interface MaterialDetail {
   };
 }
 
-export default function MaterialDetailPage() {
+function MaterialDetailContent() {
   const params = useParams();
   const id = params.id;
   const [data, setData] = useState<MaterialDetail | null>(null);
@@ -66,8 +65,10 @@ export default function MaterialDetailPage() {
   }
 
   const directOpenUrl = data.fileUrl.startsWith('/uploads/')
-    ? `${BACKEND_ORIGIN}${data.fileUrl}`
-    : data.fileUrl;
+    ? data.fileUrl
+    : /^https?:\/\//i.test(data.fileUrl)
+      ? data.fileUrl
+      : '#';
 
   const isPdf = data.fileUrl.toLowerCase().endsWith('.pdf');
 
@@ -170,5 +171,19 @@ export default function MaterialDetailPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function MaterialDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-950 p-6 text-sm text-slate-400">
+          Memuat detail materi...
+        </div>
+      }
+    >
+      <MaterialDetailContent />
+    </Suspense>
   );
 }

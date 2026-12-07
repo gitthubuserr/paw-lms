@@ -17,27 +17,79 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { Response } from 'express';
+import type { Express, Response } from 'express';
+import { Public } from '../common/decorators/public.decorator';
+import { SkipResponseWrap } from '../common/decorators/skip-response-wrap.decorator';
+import { CreateMaterialDto } from './dto/create-material.dto';
+import { UpdateMaterialDto } from './dto/update-material.dto';
 import { MaterialsService } from './materials.service';
 
-const uploadDir = path.join(process.cwd(), 'uploads', 'materials');
+const ALLOWED_EXTENSIONS = new Set([
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.ppt',
+  '.pptx',
+  '.xls',
+  '.xlsx',
+  '.txt',
+  '.md',
+  '.csv',
+  '.zip',
+  '.rar',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.mp4',
+  '.mp3',
+]);
+
+function getMaterialsUploadDir(): string {
+  const uploadRoot = path.resolve(
+    process.env.UPLOAD_DIR ?? path.join(process.cwd(), 'uploads'),
+  );
+  return path.join(uploadRoot, 'materials');
+}
 
 const materialStorage = diskStorage({
   destination: (_req, _file, cb) => {
+    const uploadDir = getMaterialsUploadDir();
     fs.mkdirSync(uploadDir, { recursive: true });
     cb(null, uploadDir);
   },
   filename: (_req, file, cb) => {
     const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
-    const ext = path.extname(file.originalname);
+    const ext = path.extname(file.originalname).toLowerCase();
     const baseName = path
-      .basename(file.originalname, ext)
+      .basename(file.originalname, path.extname(file.originalname))
       .replace(/[^a-zA-Z0-9-_]/g, '_')
       .slice(0, 40);
-    cb(null, `${uniqueSuffix}-${baseName}${ext}`);
+    cb(null, `${uniqueSuffix}-${baseName || 'file'}${ext}`);
   },
 });
 
+const materialFileFilter = (
+  _req: unknown,
+  file: Express.Multer.File,
+  cb: (error: Error | null, acceptFile: boolean) => void,
+) => {
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (!ALLOWED_EXTENSIONS.has(ext)) {
+    cb(
+      new BadRequestException(
+        'Tipe file tidak diizinkan. Gunakan PDF, dokumen Office, teks, arsip ZIP/RAR, gambar (PNG/JPG/WEBP), atau media MP3/MP4.',
+      ),
+      false,
+    );
+    return;
+  }
+  cb(null, true);
+};
+
+// TODO: hapus @Public() & @SkipResponseWrap() setelah frontend modul materials terintegrasi AuthProvider & services/api
+@Public()
+@SkipResponseWrap()
 @Controller('materials')
 export class MaterialsController {
   constructor(private readonly materialsService: MaterialsService) {}
@@ -71,10 +123,7 @@ export class MaterialsController {
       return res.download(localFilePath, `${safeTitle}${ext}`);
     }
 
-    if (
-      material.fileUrl.startsWith('http://') ||
-      material.fileUrl.startsWith('https://')
-    ) {
+    if (this.materialsService.isValidExternalUrl(material.fileUrl)) {
       return res.redirect(material.fileUrl);
     }
 
@@ -85,29 +134,24 @@ export class MaterialsController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: materialStorage,
+      fileFilter: materialFileFilter,
       limits: { fileSize: 25 * 1024 * 1024 }, // Maksimal 25 MB
     }),
   )
   create(
-    @Body() body: { classId?: string; title?: string; fileUrl?: string; lecturerId?: string },
-    @UploadedFile() file?: any,
+    @Body() dto: CreateMaterialDto,
+    @UploadedFile() file?: Express.Multer.File,
   ) {
-    const classId = Number(body.classId);
-    if (!classId || Number.isNaN(classId)) {
-      throw new BadRequestException('classId wajib berupa angka yang valid');
-    }
-
     const resolvedFileUrl = file
       ? `/uploads/materials/${file.filename}`
-      : body.fileUrl || '';
-
-    const lecturerId = body.lecturerId ? Number(body.lecturerId) : undefined;
+      : dto.fileUrl ?? '';
 
     return this.materialsService.create({
-      classId,
-      title: body.title || '',
+      classId: dto.classId,
+      title: dto.title,
       fileUrl: resolvedFileUrl,
-      lecturerId: lecturerId && !Number.isNaN(lecturerId) ? lecturerId : undefined,
+      isUploadedFile: Boolean(file),
+      lecturerId: dto.lecturerId,
     });
   }
 
@@ -115,25 +159,25 @@ export class MaterialsController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: materialStorage,
+      fileFilter: materialFileFilter,
       limits: { fileSize: 25 * 1024 * 1024 },
     }),
   )
   update(
     @Param('id', ParseIntPipe) id: number,
-    @Body() body: { classId?: string; title?: string; fileUrl?: string; lecturerId?: string },
-    @UploadedFile() file?: any,
+    @Body() dto: UpdateMaterialDto,
+    @UploadedFile() file?: Express.Multer.File,
   ) {
-    const classId = body.classId ? Number(body.classId) : undefined;
-    const lecturerId = body.lecturerId ? Number(body.lecturerId) : undefined;
     const resolvedFileUrl = file
       ? `/uploads/materials/${file.filename}`
-      : body.fileUrl;
+      : dto.fileUrl;
 
     return this.materialsService.update(id, {
-      title: body.title,
-      classId: classId && !Number.isNaN(classId) ? classId : undefined,
+      title: dto.title,
+      classId: dto.classId,
       fileUrl: resolvedFileUrl,
-      lecturerId: lecturerId && !Number.isNaN(lecturerId) ? lecturerId : undefined,
+      isUploadedFile: Boolean(file),
+      lecturerId: dto.lecturerId,
     });
   }
 
