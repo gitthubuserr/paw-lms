@@ -1,21 +1,53 @@
 import type { Metadata } from 'next';
-import { Bricolage_Grotesque, Public_Sans } from 'next/font/google';
+import {
+  Bricolage_Grotesque,
+  Geist,
+  Geist_Mono,
+  Public_Sans,
+} from 'next/font/google';
 import { AuthProvider } from '@/components/AuthProvider';
 import { APP_NAME } from '@/lib/config';
 import './globals.css';
 
-const display = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-display', display: 'swap' });
-const body = Public_Sans({ subsets: ['latin'], variable: '--font-body', display: 'swap' });
+const geistSans = Geist({
+  variable: '--font-geist-sans',
+  subsets: ['latin'],
+});
+
+const geistMono = Geist_Mono({
+  variable: '--font-geist-mono',
+  subsets: ['latin'],
+});
+
+const display = Bricolage_Grotesque({
+  subsets: ['latin'],
+  variable: '--font-display',
+  display: 'swap',
+});
+
+const body = Public_Sans({
+  subsets: ['latin'],
+  variable: '--font-body',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s | ${APP_NAME}` },
-  description: 'Platform pembelajaran daring untuk pengelolaan kelas, materi, tugas, dan penilaian.',
+  description:
+    'Platform pembelajaran daring untuk pengelolaan kelas, materi, tugas, dan penilaian.',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html lang="id" className={`${display.variable} ${body.variable}`}>
-      <body>
+    <html
+      lang="id"
+      className={`${geistSans.variable} ${geistMono.variable} ${display.variable} ${body.variable} h-full antialiased`}
+    >
+      <body className="min-h-full flex flex-col">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

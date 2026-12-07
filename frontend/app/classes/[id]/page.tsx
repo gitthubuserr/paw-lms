@@ -1,8 +1,9 @@
-﻿'use client';
+'use client';
 
 import { Suspense, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import EnrollmentManager from '@/app/Enrollments/EnrollmentManager';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
 
@@ -379,9 +380,16 @@ function ClassDetailContent() {
     </div>
   );
 }
+
 export default function ClassDetailPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-950 p-6 text-sm text-slate-400">Memuat detail kelas...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-950 p-6 text-sm text-slate-400">
+          Memuat detail kelas...
+        </div>
+      }
+    >
       <ClassDetailContent />
     </Suspense>
   );

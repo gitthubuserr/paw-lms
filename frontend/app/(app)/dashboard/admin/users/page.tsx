@@ -38,29 +38,40 @@ export default function UsersPage() {
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await usersService.list({
-        page,
-        limit: 10,
-        search,
-        role,
-        isActive: status === '' ? undefined : status === 'active',
-      });
-      setItems(res.items);
-      setMeta(res.meta);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search, role, status]);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const load = useCallback(() => {
+    setReloadTick((n) => n + 1);
+  }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let cancelled = false;
+    async function fetchUsers() {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await usersService.list({
+          page,
+          limit: 10,
+          search,
+          role,
+          isActive: status === '' ? undefined : status === 'active',
+        });
+        if (!cancelled) {
+          setItems(res.items);
+          setMeta(res.meta);
+        }
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void fetchUsers();
+    return () => {
+      cancelled = true;
+    };
+  }, [page, search, role, status, reloadTick]);
 
   useEffect(() => {
     if (!flash) return;

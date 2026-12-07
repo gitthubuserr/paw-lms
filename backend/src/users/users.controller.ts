@@ -19,7 +19,7 @@ import { Role } from '@prisma/client';
 import { ACCESS_COOKIE } from '../common/constants';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
-import { SafeUser } from '../common/user';
+import type { SafeUser } from '../common/user';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { ListUsersDto } from './dto/list-users.dto';

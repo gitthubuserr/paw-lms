@@ -8,7 +8,6 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { ACCESS_COOKIE } from './common/constants';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
-import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -26,9 +25,11 @@ async function bootstrap() {
   app.use(helmet());
   app.use(cookieParser());
 
-  // Konfigurasi CORS
+  // Konfigurasi CORS (mendukung CORS_ORIGIN dari docker-compose.prod maupun FRONTEND_ORIGIN)
   const allowedOrigins = (
-    config.get<string>('FRONTEND_ORIGIN') ?? 'http://localhost:3000'
+    config.get<string>('CORS_ORIGIN') ??
+    config.get<string>('FRONTEND_ORIGIN') ??
+    'http://localhost:3000'
   )
     .split(',')
     .map((origin) => origin.trim())
@@ -50,14 +51,13 @@ async function bootstrap() {
   );
 
   app.useGlobalFilters(new AllExceptionsFilter());
-  app.useGlobalInterceptors(new ResponseInterceptor());
 
   app.enableShutdownHooks();
 
   // Dokumentasi Swagger
   if (config.get('NODE_ENV') !== 'production') {
     const doc = new DocumentBuilder()
-      .setTitle('LMS Mini API')
+      .setTitle('PAW LMS API')
       .setDescription('Kontrak API bersama tim. Login lewat POST /api/auth/login.')
       .setVersion('1.0')
       .addBearerAuth()

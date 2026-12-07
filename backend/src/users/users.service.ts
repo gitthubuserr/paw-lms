@@ -104,7 +104,13 @@ export class UsersService {
 
     try {
       return await this.prisma.user.create({
-        data: { ...dto, password },
+        data: {
+          name: dto.name,
+          email: dto.email,
+          role: dto.role,
+          identityNumber: dto.identityNumber,
+          password,
+        },
         select: USER_SELECT,
       });
     } catch (error) {
