@@ -40,8 +40,11 @@ export class ClassesController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.classesService.findOne(id);
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.classesService.findOne(id, actor);
   }
 
   @Patch(':id')

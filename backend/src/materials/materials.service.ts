@@ -4,12 +4,26 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { SafeUser } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type MaterialActor = Pick<SafeUser, 'id' | 'role'>;
+
+const materialInclude = {
+  class: {
+    select: {
+      id: true,
+      name: true,
+      lecturerId: true,
+      lecturer: {
+        select: { id: true, name: true, email: true },
+      },
+    },
+  },
+} satisfies Prisma.MaterialInclude;
 
 @Injectable()
 export class MaterialsService {
@@ -56,44 +70,98 @@ export class MaterialsService {
     return trimmed;
   }
 
-  async findAll(classId?: number) {
-    return this.prisma.material.findMany({
-      where: classId ? { classId } : undefined,
-      include: {
-        class: {
-          select: {
-            id: true,
-            name: true,
-            lecturerId: true,
-            lecturer: {
-              select: { id: true, name: true, email: true },
-            },
-          },
-        },
-      },
-      orderBy: { uploadedAt: 'desc' },
-    });
-  }
-
-  async findOne(id: number) {
+  private async findMaterialOrThrow(id: number) {
     const material = await this.prisma.material.findUnique({
       where: { id },
-      include: {
-        class: {
-          select: {
-            id: true,
-            name: true,
-            lecturerId: true,
-            lecturer: {
-              select: { id: true, name: true, email: true },
-            },
-          },
-        },
-      },
+      include: materialInclude,
     });
 
     if (!material) {
       throw new NotFoundException(`Materi dengan ID ${id} tidak ditemukan`);
+    }
+
+    return material;
+  }
+
+  private async assertCanReadClass(classId: number, actor: MaterialActor) {
+    const targetClass = await this.prisma.class.findUnique({
+      where: { id: classId },
+      select: { id: true, lecturerId: true },
+    });
+
+    if (!targetClass) {
+      throw new NotFoundException(`Kelas dengan ID ${classId} tidak ditemukan`);
+    }
+
+    if (actor.role === 'ADMIN') {
+      return;
+    }
+
+    if (actor.role === 'LECTURER') {
+      if (targetClass.lecturerId !== actor.id) {
+        throw new ForbiddenException('Anda bukan dosen pengajar kelas ini');
+      }
+      return;
+    }
+
+    const enrolled = await this.prisma.enrollment.findUnique({
+      where: {
+        classId_studentId: {
+          classId,
+          studentId: actor.id,
+        },
+      },
+    });
+
+    if (!enrolled) {
+      throw new ForbiddenException('Anda tidak terdaftar di kelas ini');
+    }
+  }
+
+  async findAll(actor: MaterialActor, classId?: number) {
+    if (classId !== undefined) {
+      await this.assertCanReadClass(classId, actor);
+
+      return this.prisma.material.findMany({
+        where: { classId },
+        include: materialInclude,
+        orderBy: { uploadedAt: 'desc' },
+      });
+    }
+
+    let where: Prisma.MaterialWhereInput | undefined;
+    if (actor.role === 'LECTURER') {
+      where = { class: { lecturerId: actor.id } };
+    } else if (actor.role === 'STUDENT') {
+      where = { class: { enrollments: { some: { studentId: actor.id } } } };
+    }
+
+    return this.prisma.material.findMany({
+      where,
+      include: materialInclude,
+      orderBy: { uploadedAt: 'desc' },
+    });
+  }
+
+  async findOne(id: number, actor: MaterialActor) {
+    const material = await this.findMaterialOrThrow(id);
+
+    if (actor.role === 'LECTURER' && material.class.lecturerId !== actor.id) {
+      throw new ForbiddenException('Anda bukan dosen pengajar kelas ini');
+    }
+
+    if (actor.role === 'STUDENT') {
+      const enrolled = await this.prisma.enrollment.findUnique({
+        where: {
+          classId_studentId: {
+            classId: material.classId,
+            studentId: actor.id,
+          },
+        },
+      });
+      if (!enrolled) {
+        throw new ForbiddenException('Anda tidak terdaftar di kelas ini');
+      }
     }
 
     return material;
@@ -195,7 +263,7 @@ export class MaterialsService {
         );
       }
 
-      const existing = await this.findOne(id);
+      const existing = await this.findMaterialOrThrow(id);
 
       if (actor.role === 'LECTURER' && existing.class.lecturerId !== actor.id) {
         throw new ForbiddenException(
@@ -270,7 +338,7 @@ export class MaterialsService {
       );
     }
 
-    const existing = await this.findOne(id);
+    const existing = await this.findMaterialOrThrow(id);
 
     if (actor.role === 'LECTURER' && existing.class.lecturerId !== actor.id) {
       throw new ForbiddenException(

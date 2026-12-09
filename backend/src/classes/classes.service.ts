@@ -9,9 +9,24 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateClassDto } from './dto/create-class.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
 
+export type ClassActor = Pick<SafeUser, 'id' | 'role'>;
+
 @Injectable()
 export class ClassesService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async findClassOrThrow(id: number) {
+    const kelas = await this.prisma.class.findUnique({
+      where: { id },
+      select: { id: true, lecturerId: true },
+    });
+
+    if (!kelas) {
+      throw new NotFoundException(`Kelas dengan ID ${id} tidak ditemukan`);
+    }
+
+    return kelas;
+  }
 
   private async validateLecturer(lecturerId: number) {
     const user = await this.prisma.user.findUnique({
@@ -35,7 +50,7 @@ export class ClassesService {
     }
   }
 
-  async create(createClassDto: CreateClassDto, actor: SafeUser) {
+  async create(createClassDto: CreateClassDto, actor: ClassActor) {
     const lecturerId =
       actor.role === 'LECTURER'
         ? actor.id
@@ -84,7 +99,7 @@ export class ClassesService {
     });
   }
 
-  async findOne(id: number) {
+  async findOne(id: number, actor: ClassActor) {
     const kelas = await this.prisma.class.findUnique({
       where: { id },
       include: {
@@ -103,11 +118,29 @@ export class ClassesService {
       throw new NotFoundException(`Kelas dengan ID ${id} tidak ditemukan`);
     }
 
+    if (actor.role === 'LECTURER' && kelas.lecturerId !== actor.id) {
+      throw new ForbiddenException('Anda bukan dosen pengajar kelas ini');
+    }
+
+    if (actor.role === 'STUDENT') {
+      const enrolled = await this.prisma.enrollment.findUnique({
+        where: {
+          classId_studentId: {
+            classId: id,
+            studentId: actor.id,
+          },
+        },
+      });
+      if (!enrolled) {
+        throw new ForbiddenException('Anda tidak terdaftar di kelas ini');
+      }
+    }
+
     return kelas;
   }
 
-  async update(id: number, updateClassDto: UpdateClassDto, actor: SafeUser) {
-    const existing = await this.findOne(id);
+  async update(id: number, updateClassDto: UpdateClassDto, actor: ClassActor) {
+    const existing = await this.findClassOrThrow(id);
 
     if (actor.role === 'LECTURER' && existing.lecturerId !== actor.id) {
       throw new ForbiddenException(
@@ -148,8 +181,8 @@ export class ClassesService {
     });
   }
 
-  async remove(id: number, actor: SafeUser) {
-    const existing = await this.findOne(id);
+  async remove(id: number, actor: ClassActor) {
+    const existing = await this.findClassOrThrow(id);
 
     if (actor.role === 'LECTURER' && existing.lecturerId !== actor.id) {
       throw new ForbiddenException(

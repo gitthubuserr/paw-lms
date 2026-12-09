@@ -9,11 +9,24 @@ import { errorMessage, request } from '@/services/api';
 interface ClassOption {
   id: number;
   name: string;
-  lecturerId: number;
+  lecturerId?: number;
   lecturer?: {
     id: number;
     name: string;
     email: string;
+  };
+}
+
+interface EnrolledClassResponse {
+  id: number;
+  class: {
+    id: number;
+    name: string;
+    lecturer: {
+      id: number;
+      name: string;
+      email: string;
+    };
   };
 }
 
@@ -77,18 +90,44 @@ function MaterialsContent() {
     (user?.role === 'LECTURER' && item.class.lecturerId === user.id);
 
   useEffect(() => {
+    if (!user) return;
     let cancelled = false;
+
     async function load() {
       try {
         setLoading(true);
-        const [materialsRes, classesRes] = await Promise.all([
-          request<MaterialItem[]>('/materials'),
-          request<ClassOption[]>('/classes'),
-        ]);
-        if (!cancelled) {
-          setMaterials(materialsRes.data ?? []);
-          setClasses(classesRes.data ?? []);
-          setError('');
+        if (user?.role === 'STUDENT') {
+          const [materialsRes, enrolledRes] = await Promise.all([
+            request<MaterialItem[]>('/materials'),
+            request<EnrolledClassResponse[]>('/enrollments/my-classes'),
+          ]);
+          if (!cancelled) {
+            setMaterials(materialsRes.data ?? []);
+            setClasses(
+              (enrolledRes.data ?? []).map((enrollment) => ({
+                id: enrollment.class.id,
+                name: enrollment.class.name,
+                lecturerId: enrollment.class.lecturer.id,
+                lecturer: enrollment.class.lecturer,
+              })),
+            );
+            setError('');
+          }
+        } else {
+          const [materialsRes, classesRes] = await Promise.all([
+            request<MaterialItem[]>('/materials'),
+            request<ClassOption[]>('/classes'),
+          ]);
+          if (!cancelled) {
+            const allClasses = classesRes.data ?? [];
+            const scopedClasses =
+              user?.role === 'LECTURER'
+                ? allClasses.filter((c) => c.lecturerId === user.id)
+                : allClasses;
+            setMaterials(materialsRes.data ?? []);
+            setClasses(scopedClasses);
+            setError('');
+          }
         }
       } catch (err: unknown) {
         if (!cancelled) {
@@ -102,7 +141,7 @@ function MaterialsContent() {
     return () => {
       cancelled = true;
     };
-  }, [reloadTick]);
+  }, [user, reloadTick]);
 
   const openCreateForm = () => {
     if (!canCreate) return;
@@ -395,7 +434,7 @@ function MaterialsContent() {
         <div className="grid gap-4 md:grid-cols-2">
           {filteredMaterials.map((item) => {
             const directOpenUrl = item.fileUrl.startsWith('/uploads/')
-              ? item.fileUrl
+              ? `/api/materials/${item.id}/download?inline=1`
               : /^https?:\/\//i.test(item.fileUrl)
                 ? item.fileUrl
                 : '#';

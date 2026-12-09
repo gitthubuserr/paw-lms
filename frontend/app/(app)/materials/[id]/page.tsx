@@ -76,7 +76,7 @@ function MaterialDetailContent() {
   }
 
   const directOpenUrl = data.fileUrl.startsWith('/uploads/')
-    ? data.fileUrl
+    ? `/api/materials/${data.id}/download?inline=1`
     : /^https?:\/\//i.test(data.fileUrl)
       ? data.fileUrl
       : '#';
