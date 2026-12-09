@@ -13,6 +13,7 @@ import { validateEnv } from './config/env.validation';
 import { EnrollmentsModule } from './enrollments/enrollments.module';
 import { GradesModule } from './grades/grades.module';
 import { HealthController } from './health.controller';
+import { MaterialsModule } from './materials/materials.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { UsersModule } from './users/users.module';
 
@@ -34,6 +35,7 @@ import { UsersModule } from './users/users.module';
     ClassesModule,
     EnrollmentsModule,
     GradesModule,
+    MaterialsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

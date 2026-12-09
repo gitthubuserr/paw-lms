@@ -5,6 +5,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import * as path from 'path';
 import { AppModule } from './app.module';
 import { ACCESS_COOKIE } from './common/constants';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -22,7 +23,11 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
 
   // Middleware keamanan
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.use(cookieParser());
 
   // Konfigurasi CORS (mendukung CORS_ORIGIN dari docker-compose.prod maupun FRONTEND_ORIGIN)
@@ -52,13 +57,23 @@ async function bootstrap() {
 
   app.useGlobalFilters(new AllExceptionsFilter());
 
+  // Sajikan file upload statis (menghormati UPLOAD_DIR dari docker-compose.prod)
+  const uploadRoot = path.resolve(
+    config.get<string>('UPLOAD_DIR') ?? path.join(process.cwd(), 'uploads'),
+  );
+  app.useStaticAssets(uploadRoot, {
+    prefix: '/uploads/',
+  });
+
   app.enableShutdownHooks();
 
   // Dokumentasi Swagger
   if (config.get('NODE_ENV') !== 'production') {
     const doc = new DocumentBuilder()
       .setTitle('PAW LMS API')
-      .setDescription('Kontrak API bersama tim. Login lewat POST /api/auth/login.')
+      .setDescription(
+        'Kontrak API bersama tim. Login lewat POST /api/auth/login.',
+      )
       .setVersion('1.0')
       .addBearerAuth()
       .addCookieAuth(ACCESS_COOKIE)
