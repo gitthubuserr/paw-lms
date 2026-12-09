@@ -3,12 +3,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
-import { useRedirectIfAuthenticated } from '@/components/AuthProvider';
+import { useAuth } from '@/components/AuthProvider';
 import { errorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
 
 export default function RegisterPage() {
-  useRedirectIfAuthenticated();
   const router = useRouter();
   const [form, setForm] = useState({ name: '', email: '', identityNumber: '', password: '', confirm: '' });
   const [error, setError] = useState('');

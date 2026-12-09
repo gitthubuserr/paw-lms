@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, useState } from 'react';
-import { useAuth, useRedirectIfAuthenticated } from '@/components/AuthProvider';
+import { useAuth } from '@/components/AuthProvider';
 import { roleHome } from '@/lib/types';
 import { errorMessage } from '@/services/api';
 
@@ -13,7 +13,6 @@ function safeNext(next: string | null): string | null {
 }
 
 export function LoginForm() {
-  useRedirectIfAuthenticated();
   const { login } = useAuth();
   const router = useRouter();
   const params = useSearchParams();

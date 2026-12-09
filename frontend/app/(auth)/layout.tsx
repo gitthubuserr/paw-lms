@@ -1,6 +1,12 @@
 import { APP_NAME } from '@/lib/config';
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export const instant = false;
+
+export default function AuthLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <div className="auth">
       <section className="auth-panel" aria-hidden="true">
@@ -10,7 +16,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <p>Masuk untuk melihat kelas yang Anda ikuti atau ajar.</p>
         </div>
       </section>
-      <section className="auth-form">{children}</section>
+
+      <section className="auth-form">
+        {children}
+      </section>
     </div>
   );
 }

@@ -1,7 +1,16 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+
+import { usePathname, useRouter } from 'next/navigation';
 import { roleHome, User } from '@/lib/types';
 import { authService } from '@/services/auth';
 
@@ -10,17 +19,28 @@ interface AuthState {
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
-  setUser: (user: User) => void;
+  setUser: (user: User | null) => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
 
+const publicRoutes = [
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+];
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Sumber kebenaran sesi = backend (/auth/me), bukan localStorage.
+  const isPublicRoute = publicRoutes.includes(pathname);
+
+  // Periksa session dari backend
   useEffect(() => {
     authService
       .me()
@@ -28,6 +48,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
   }, []);
+
+  // Proteksi route
+  useEffect(() => {
+    if (loading) return;
+
+    if (!user && !isPublicRoute) {
+      router.replace('/login');
+    } else if (user && isPublicRoute) {
+      router.replace(roleHome(user.role));
+    }
+  }, [user, loading, isPublicRoute, router]);
 
   const login = useCallback(async (email: string, password: string) => {
     const u = await authService.login(email, password);
@@ -44,21 +75,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [router]);
 
-  const value = useMemo(() => ({ user, loading, login, logout, setUser }), [user, loading, login, logout]);
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  const value = useMemo(
+    () => ({ user, loading, login, logout, setUser }),
+    [user, loading, login, logout]
+  );
+
+  // Tunggu sampai session selesai diperiksa
+  if (loading) {
+    return <div>Memeriksa autentikasi...</div>;
+  }
+
+  // Cegah protected page tampil sebelum redirect
+  if (!user && !isPublicRoute) {
+    return null;
+  }
+
+  // Cegah login/register tampil jika sudah login
+  if (user && isPublicRoute) {
+    return null;
+  }
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth harus dipakai di dalam <AuthProvider>');
-  return ctx;
-}
 
-/** Dipakai di halaman login/register: user yang sudah masuk diarahkan ke berandanya. */
-export function useRedirectIfAuthenticated() {
-  const { user, loading } = useAuth();
-  const router = useRouter();
-  useEffect(() => {
-    if (!loading && user) router.replace(roleHome(user.role));
-  }, [loading, user, router]);
+  if (!ctx) {
+    throw new Error('useAuth harus dipakai di dalam <AuthProvider>');
+  }
+
+  return ctx;
 }
