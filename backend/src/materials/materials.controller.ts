@@ -19,9 +19,13 @@ import { diskStorage } from 'multer';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Express, Response } from 'express';
-import { CurrentUser, Roles, SkipResponseWrap } from '../common';
+import {
+  CleanupUploadedFileInterceptor,
+  CurrentUser,
+  Roles,
+  SkipResponseWrap,
+} from '../common';
 import type { SafeUser } from '../common';
-import { CleanupUploadedFileInterceptor } from './cleanup-uploaded-file.interceptor';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
 import { MaterialsService } from './materials.service';

@@ -1,6 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import type { Express, Request, Response } from 'express';
-import { cleanupUploadedFileIfWithinUploadDir } from '../../materials/cleanup-uploaded-file.interceptor';
+import { cleanupUploadedFileIfWithinUploadDir } from '../interceptors/cleanup-uploaded-file.interceptor';
 
 /**
  * Format error seragam untuk seluruh API:

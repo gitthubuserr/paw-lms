@@ -69,8 +69,17 @@
   font-size: 1.2rem;
 }
 
-:is(.auth, .shell, .modal) a {
+:is(.auth, .shell, .modal) a:not(.btn) {
   color: var(--pine-soft);
+}
+
+:is(.auth, .shell, .modal) a.btn {
+  color: var(--ink);
+}
+
+:is(.auth, .shell, .modal) a.btn-primary,
+:is(.auth, .shell, .modal) a.btn-danger {
+  color: #fff;
 }
 
 :is(.auth, .shell, .modal) :focus-visible {
