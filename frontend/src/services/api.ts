@@ -27,12 +27,19 @@ export async function request<T>(path: string, { method = 'GET', body, query }: 
   });
   const qs = params.size > 0 ? `?${params}` : '';
 
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+
   let res: Response;
   try {
     res = await fetch(`/api${path}${qs}`, {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: body !== undefined && !isFormData ? { 'Content-Type': 'application/json' } : undefined,
+      body:
+        body === undefined
+          ? undefined
+          : isFormData
+            ? body
+            : JSON.stringify(body),
       credentials: 'include',
       cache: 'no-store',
     });

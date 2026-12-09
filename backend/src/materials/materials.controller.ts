@@ -14,12 +14,13 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Role } from '@prisma/client';
 import { diskStorage } from 'multer';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Express, Response } from 'express';
-import { Public } from '../common/decorators/public.decorator';
-import { SkipResponseWrap } from '../common/decorators/skip-response-wrap.decorator';
+import { CurrentUser, Roles, SkipResponseWrap } from '../common';
+import type { SafeUser } from '../common';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
 import { MaterialsService } from './materials.service';
@@ -87,19 +88,20 @@ const materialFileFilter = (
   cb(null, true);
 };
 
-// TODO: hapus @Public() & @SkipResponseWrap() setelah frontend modul materials terintegrasi AuthProvider & services/api
-@Public()
-@SkipResponseWrap()
 @Controller('materials')
 export class MaterialsController {
   constructor(private readonly materialsService: MaterialsService) {}
 
   @Get()
   findAll(@Query('classId') classId?: string) {
-    const parsedClassId = classId ? Number(classId) : undefined;
-    return this.materialsService.findAll(
-      parsedClassId && !Number.isNaN(parsedClassId) ? parsedClassId : undefined,
-    );
+    if (classId !== undefined && classId !== '') {
+      const parsedClassId = Number(classId);
+      if (!Number.isInteger(parsedClassId) || parsedClassId < 1) {
+        throw new BadRequestException('classId harus berupa bilangan bulat positif');
+      }
+      return this.materialsService.findAll(parsedClassId);
+    }
+    return this.materialsService.findAll();
   }
 
   @Get(':id')
@@ -108,6 +110,7 @@ export class MaterialsController {
   }
 
   @Get(':id/download')
+  @SkipResponseWrap()
   async download(
     @Param('id', ParseIntPipe) id: number,
     @Res() res: Response,
@@ -131,6 +134,7 @@ export class MaterialsController {
   }
 
   @Post()
+  @Roles(Role.ADMIN, Role.LECTURER)
   @UseInterceptors(
     FileInterceptor('file', {
       storage: materialStorage,
@@ -140,22 +144,26 @@ export class MaterialsController {
   )
   create(
     @Body() dto: CreateMaterialDto,
+    @CurrentUser() actor: SafeUser,
     @UploadedFile() file?: Express.Multer.File,
   ) {
     const resolvedFileUrl = file
       ? `/uploads/materials/${file.filename}`
       : dto.fileUrl ?? '';
 
-    return this.materialsService.create({
-      classId: dto.classId,
-      title: dto.title,
-      fileUrl: resolvedFileUrl,
-      isUploadedFile: Boolean(file),
-      lecturerId: dto.lecturerId,
-    });
+    return this.materialsService.create(
+      {
+        classId: dto.classId,
+        title: dto.title,
+        fileUrl: resolvedFileUrl,
+        isUploadedFile: Boolean(file),
+      },
+      actor,
+    );
   }
 
   @Patch(':id')
+  @Roles(Role.ADMIN, Role.LECTURER)
   @UseInterceptors(
     FileInterceptor('file', {
       storage: materialStorage,
@@ -166,32 +174,31 @@ export class MaterialsController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateMaterialDto,
+    @CurrentUser() actor: SafeUser,
     @UploadedFile() file?: Express.Multer.File,
   ) {
     const resolvedFileUrl = file
       ? `/uploads/materials/${file.filename}`
       : dto.fileUrl;
 
-    return this.materialsService.update(id, {
-      title: dto.title,
-      classId: dto.classId,
-      fileUrl: resolvedFileUrl,
-      isUploadedFile: Boolean(file),
-      lecturerId: dto.lecturerId,
-    });
+    return this.materialsService.update(
+      id,
+      {
+        title: dto.title,
+        classId: dto.classId,
+        fileUrl: resolvedFileUrl,
+        isUploadedFile: Boolean(file),
+      },
+      actor,
+    );
   }
 
   @Delete(':id')
+  @Roles(Role.ADMIN, Role.LECTURER)
   remove(
     @Param('id', ParseIntPipe) id: number,
-    @Query('lecturerId') lecturerId?: string,
+    @CurrentUser() actor: SafeUser,
   ) {
-    const parsedLecturerId = lecturerId ? Number(lecturerId) : undefined;
-    return this.materialsService.remove(
-      id,
-      parsedLecturerId && !Number.isNaN(parsedLecturerId)
-        ? parsedLecturerId
-        : undefined,
-    );
+    return this.materialsService.remove(id, actor);
   }
 }

@@ -30,9 +30,4 @@ export class CreateGradeDto {
   @IsString({ message: 'Feedback harus berupa teks' })
   @MaxLength(2000, { message: 'Feedback maksimal 2000 karakter' })
   feedback?: string;
-
-  @IsInt({ message: 'gradedBy harus berupa bilangan bulat' })
-  @Min(1, { message: 'gradedBy tidak valid' })
-  @IsNotEmpty({ message: 'gradedBy wajib diisi' })
-  gradedBy: number;
 }

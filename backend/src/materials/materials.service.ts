@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import type { SafeUser } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
+
+export type MaterialActor = Pick<SafeUser, 'id' | 'role'>;
 
 @Injectable()
 export class MaterialsService {
@@ -96,13 +99,15 @@ export class MaterialsService {
     return material;
   }
 
-  async create(data: {
-    classId: number;
-    title: string;
-    fileUrl: string;
-    isUploadedFile?: boolean;
-    lecturerId?: number;
-  }) {
+  async create(
+    data: {
+      classId: number;
+      title: string;
+      fileUrl: string;
+      isUploadedFile?: boolean;
+    },
+    actor: MaterialActor,
+  ) {
     const cleanupOnError = () => {
       if (data.isUploadedFile && data.fileUrl) {
         this.removeLocalFileIfExists(data.fileUrl);
@@ -110,6 +115,12 @@ export class MaterialsService {
     };
 
     try {
+      if (actor.role !== 'ADMIN' && actor.role !== 'LECTURER') {
+        throw new ForbiddenException(
+          'Hanya dosen pengampu atau admin yang berhak mengunggah materi',
+        );
+      }
+
       if (!data.title?.trim()) {
         throw new BadRequestException('Judul materi wajib diisi');
       }
@@ -129,8 +140,8 @@ export class MaterialsService {
         );
       }
 
-      // Validasi dosen pengampu kelas jika lecturerId dikirim
-      if (data.lecturerId && targetClass.lecturerId !== data.lecturerId) {
+      // Dosen hanya boleh mengunggah materi ke kelas yang diampu
+      if (actor.role === 'LECTURER' && targetClass.lecturerId !== actor.id) {
         throw new ForbiddenException(
           'Hanya dosen pengampu kelas ini yang berhak mengunggah materi',
         );
@@ -168,8 +179,8 @@ export class MaterialsService {
       classId?: number;
       fileUrl?: string;
       isUploadedFile?: boolean;
-      lecturerId?: number;
     },
+    actor: MaterialActor,
   ) {
     const cleanupOnError = () => {
       if (data.isUploadedFile && data.fileUrl) {
@@ -178,9 +189,15 @@ export class MaterialsService {
     };
 
     try {
+      if (actor.role !== 'ADMIN' && actor.role !== 'LECTURER') {
+        throw new ForbiddenException(
+          'Hanya dosen pengampu atau admin yang berhak mengubah materi',
+        );
+      }
+
       const existing = await this.findOne(id);
 
-      if (data.lecturerId && existing.class.lecturerId !== data.lecturerId) {
+      if (actor.role === 'LECTURER' && existing.class.lecturerId !== actor.id) {
         throw new ForbiddenException(
           'Hanya dosen pengampu kelas ini yang berhak mengubah materi',
         );
@@ -197,6 +214,11 @@ export class MaterialsService {
         if (!targetClass) {
           throw new NotFoundException(
             `Kelas dengan ID ${data.classId} tidak ditemukan`,
+          );
+        }
+        if (actor.role === 'LECTURER' && targetClass.lecturerId !== actor.id) {
+          throw new ForbiddenException(
+            'Anda hanya dapat memindahkan materi ke kelas yang Anda ampu',
           );
         }
       }
@@ -241,10 +263,16 @@ export class MaterialsService {
     }
   }
 
-  async remove(id: number, lecturerId?: number) {
+  async remove(id: number, actor: MaterialActor) {
+    if (actor.role !== 'ADMIN' && actor.role !== 'LECTURER') {
+      throw new ForbiddenException(
+        'Hanya dosen pengampu atau admin yang berhak menghapus materi',
+      );
+    }
+
     const existing = await this.findOne(id);
 
-    if (lecturerId && existing.class.lecturerId !== lecturerId) {
+    if (actor.role === 'LECTURER' && existing.class.lecturerId !== actor.id) {
       throw new ForbiddenException(
         'Hanya dosen pengampu kelas ini yang berhak menghapus materi',
       );

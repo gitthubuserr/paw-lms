@@ -5,20 +5,19 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import type { SafeUser } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEnrollmentDto } from './dto/create-enrollment.dto';
 
-export interface CurrentUser {
-  id: number;
-  role: 'ADMIN' | 'LECTURER' | 'STUDENT';
-}
+export type EnrollmentActor = Pick<SafeUser, 'id' | 'role'>;
 
 @Injectable()
 export class EnrollmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   // 1. Tambah mahasiswa ke kelas (Hanya Dosen pengajar kelas tersebut atau Admin)
-  async addParticipant(dto: CreateEnrollmentDto, currentUser: CurrentUser) {
+  async addParticipant(dto: CreateEnrollmentDto, currentUser: EnrollmentActor) {
     const classId = Number(dto.classId);
     if (!classId || (!dto.studentId && !dto.studentEmail)) {
       throw new BadRequestException('classId dan studentId (atau studentEmail) wajib diisi');
@@ -40,7 +39,7 @@ export class EnrollmentsService {
     const student = await this.prisma.user.findFirst({
       where: dto.studentId
         ? { id: Number(dto.studentId) }
-        : { email: dto.studentEmail?.trim() },
+        : { email: dto.studentEmail?.trim().toLowerCase() },
     });
 
     if (!student) {
@@ -48,6 +47,9 @@ export class EnrollmentsService {
     }
     if (student.role !== 'STUDENT') {
       throw new BadRequestException('User yang ditambahkan harus memiliki role STUDENT');
+    }
+    if (!student.isActive) {
+      throw new BadRequestException('Akun mahasiswa sedang nonaktif');
     }
 
     // Cek apakah sudah terdaftar
@@ -63,20 +65,27 @@ export class EnrollmentsService {
       throw new ConflictException('Mahasiswa sudah terdaftar di kelas ini');
     }
 
-    return this.prisma.enrollment.create({
-      data: {
-        classId,
-        studentId: student.id,
-      },
-      include: {
-        student: { select: { id: true, name: true, email: true, role: true } },
-        class: { select: { id: true, name: true } },
-      },
-    });
+    try {
+      return await this.prisma.enrollment.create({
+        data: {
+          classId,
+          studentId: student.id,
+        },
+        include: {
+          student: { select: { id: true, name: true, email: true, role: true } },
+          class: { select: { id: true, name: true } },
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Mahasiswa sudah terdaftar di kelas ini');
+      }
+      throw error;
+    }
   }
 
   // 2. Hapus mahasiswa dari kelas (Hanya Dosen pengajar kelas tersebut atau Admin)
-  async removeParticipant(classId: number, studentId: number, currentUser: CurrentUser) {
+  async removeParticipant(classId: number, studentId: number, currentUser: EnrollmentActor) {
     const targetClass = await this.prisma.class.findUnique({
       where: { id: classId },
     });
@@ -105,7 +114,7 @@ export class EnrollmentsService {
   }
 
   // 3. Lihat daftar peserta dalam satu kelas
-  async getClassParticipants(classId: number, currentUser: CurrentUser) {
+  async getClassParticipants(classId: number, currentUser: EnrollmentActor) {
     const targetClass = await this.prisma.class.findUnique({
       where: { id: classId },
       include: {
@@ -152,7 +161,7 @@ export class EnrollmentsService {
   }
 
   // 4. Lihat daftar kelas yang diikuti mahasiswa yang sedang login
-  async getMyClasses(currentUser: CurrentUser) {
+  async getMyClasses(currentUser: EnrollmentActor) {
     if (currentUser.role !== 'STUDENT') {
       throw new ForbiddenException('Endpoint ini khusus untuk mahasiswa');
     }
@@ -173,8 +182,19 @@ export class EnrollmentsService {
     return enrollments;
   }
 
-  // Helper: Ambil daftar semua user ber-role STUDENT (untuk dropdown tambah peserta di frontend)
-  async getAvailableStudents(classId: number) {
+  // Helper: Ambil daftar semua user ber-role STUDENT aktif yang belum masuk kelas
+  async getAvailableStudents(classId: number, currentUser: EnrollmentActor) {
+    const targetClass = await this.prisma.class.findUnique({
+      where: { id: classId },
+    });
+    if (!targetClass) {
+      throw new NotFoundException('Kelas tidak ditemukan');
+    }
+
+    if (currentUser.role !== 'ADMIN' && targetClass.lecturerId !== currentUser.id) {
+      throw new ForbiddenException('Anda tidak memiliki akses mengelola peserta di kelas ini');
+    }
+
     const enrolled = await this.prisma.enrollment.findMany({
       where: { classId },
       select: { studentId: true },
@@ -184,6 +204,7 @@ export class EnrollmentsService {
     return this.prisma.user.findMany({
       where: {
         role: 'STUDENT',
+        isActive: true,
         id: { notIn: enrolledIds },
       },
       select: { id: true, name: true, email: true },

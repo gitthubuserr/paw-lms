@@ -24,12 +24,11 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-const publicRoutes = [
-  '/login',
-  '/register',
-  '/forgot-password',
-  '/reset-password',
-];
+const publicRoutes = ['/login', '/register'];
+
+function safeNext(next: string | null): string | null {
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -54,11 +53,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (loading) return;
 
     if (!user && !isPublicRoute) {
-      router.replace('/login');
+      const search = typeof window !== 'undefined' ? window.location.search : '';
+      const fullPath = `${pathname}${search}`;
+      const nextParam =
+        fullPath && fullPath !== '/' ? `?next=${encodeURIComponent(fullPath)}` : '';
+      router.replace(`/login${nextParam}`);
     } else if (user && isPublicRoute) {
-      router.replace(roleHome(user.role));
+      const nextParam =
+        typeof window !== 'undefined'
+          ? safeNext(new URLSearchParams(window.location.search).get('next'))
+          : null;
+      router.replace(nextParam ?? roleHome(user.role));
     }
-  }, [user, loading, isPublicRoute, router]);
+  }, [user, loading, isPublicRoute, pathname, router]);
 
   const login = useCallback(async (email: string, password: string) => {
     const u = await authService.login(email, password);
@@ -82,7 +89,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Tunggu sampai session selesai diperiksa
   if (loading) {
-    return <div>Memeriksa autentikasi...</div>;
+    return (
+      <div className="splash" role="status" aria-live="polite">
+        Memeriksa autentikasi...
+      </div>
+    );
   }
 
   // Cegah protected page tampil sebelum redirect

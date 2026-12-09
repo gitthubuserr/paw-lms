@@ -1,5 +1,4 @@
 import {
-  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -25,9 +24,4 @@ export class UpdateGradeDto {
   @IsString({ message: 'Feedback harus berupa teks' })
   @MaxLength(2000, { message: 'Feedback maksimal 2000 karakter' })
   feedback?: string;
-
-  @IsOptional()
-  @IsInt({ message: 'gradedBy harus berupa bilangan bulat' })
-  @Min(1, { message: 'gradedBy tidak valid' })
-  gradedBy?: number;
 }

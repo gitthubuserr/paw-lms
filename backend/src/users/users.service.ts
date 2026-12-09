@@ -168,6 +168,19 @@ export class UsersService {
 
     await this.findOne(id);
 
+    const [taughtClasses, enrollments, submissions, grades] = await Promise.all([
+      this.prisma.class.count({ where: { lecturerId: id } }),
+      this.prisma.enrollment.count({ where: { studentId: id } }),
+      this.prisma.submission.count({ where: { studentId: id } }),
+      this.prisma.grade.count({ where: { gradedBy: id } }),
+    ]);
+
+    if (taughtClasses + enrollments + submissions + grades > 0) {
+      throw new ConflictException(
+        'Pengguna masih memiliki data terkait (kelas, pendaftaran, tugas, atau nilai). Nonaktifkan akun sebagai gantinya.',
+      );
+    }
+
     try {
       await this.prisma.user.delete({ where: { id } });
     } catch (error) {

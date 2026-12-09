@@ -16,10 +16,4 @@ export class CreateMaterialDto {
   @IsString()
   @MaxLength(1000)
   fileUrl?: string;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt({ message: 'lecturerId harus berupa angka yang valid' })
-  @Min(1)
-  lecturerId?: number;
 }

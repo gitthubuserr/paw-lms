@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
-import { useAuth } from '@/components/AuthProvider';
 import { errorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
 

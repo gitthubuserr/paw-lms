@@ -36,6 +36,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.error(exception instanceof Error ? exception.stack : String(exception));
     }
 
+    if (res.headersSent) {
+      return;
+    }
+
     res.status(status).json({ success: false, statusCode: status, message, errors });
   }
 }
