@@ -32,6 +32,10 @@ async remove(id: number) {
     return res.data.user;
   },
   async changePassword(currentPassword: string, newPassword: string) {
-    await request('/users/me/password', { method: 'PATCH', body: { currentPassword, newPassword } });
+    await request('/users/me/password', {
+      method: 'PATCH',
+      body: { currentPassword, newPassword },
+      skipAuthRedirect: true,
+    });
   },
 };
