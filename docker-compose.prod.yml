@@ -32,6 +32,13 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       CORS_ORIGIN: ${CORS_ORIGIN}
       UPLOAD_DIR: /app/uploads
+      TRUST_PROXY: "true"
+      COOKIE_SECURE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     ports:
       - "127.0.0.1:3001:3001"
     volumes:
@@ -45,12 +52,15 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
+        BACKEND_URL: ${BACKEND_URL:-http://backend:3001}
     container_name: paw-lms-frontend
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     environment:
       PORT: 3000
+      BACKEND_URL: ${BACKEND_URL:-http://backend:3001}
     ports:
       - "127.0.0.1:3000:3000"
     networks:
