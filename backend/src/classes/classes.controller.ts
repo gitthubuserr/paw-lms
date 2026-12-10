@@ -20,7 +20,7 @@ export class ClassesController {
   constructor(private readonly classesService: ClassesService) {}
 
   @Post()
-  @Roles(Role.ADMIN, Role.LECTURER)
+  @Roles(Role.ADMIN)
   create(
     @Body() createClassDto: CreateClassDto,
     @CurrentUser() actor: SafeUser,
