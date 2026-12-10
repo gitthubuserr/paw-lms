@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
+import { BrandLogo } from '@/components/BrandLogo';
 import { roleHome } from '@/lib/types';
 import { errorMessage } from '@/services/api';
 
@@ -36,6 +37,7 @@ export function LoginForm() {
 
   return (
     <div className="auth-card">
+      <BrandLogo variant="full" surface="light" className="auth-brand" />
       <h2>Masuk</h2>
       <p className="muted">Gunakan email yang terdaftar di sistem.</p>
 

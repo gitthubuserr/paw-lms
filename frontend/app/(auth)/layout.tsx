@@ -1,4 +1,4 @@
-import { APP_NAME } from '@/lib/config';
+import { BrandLogo } from '@/components/BrandLogo';
 
 export const instant = false;
 
@@ -11,7 +11,7 @@ export default function AuthLayout({
     <div className="auth">
       <section className="auth-panel" aria-hidden="true">
         <div className="auth-panel-inner">
-          <span className="brand">{APP_NAME}</span>
+          <BrandLogo variant="compact" surface="dark" />
           <h1>Materi, tugas, dan nilai kuliah di satu tempat.</h1>
           <p>Masuk untuk melihat kelas yang Anda ikuti atau ajar.</p>
         </div>
