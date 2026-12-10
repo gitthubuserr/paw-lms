@@ -5,7 +5,6 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import * as path from 'path';
 import { AppModule } from './app.module';
 import { ACCESS_COOKIE } from './common/constants';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -56,14 +55,6 @@ async function bootstrap() {
   );
 
   app.useGlobalFilters(new AllExceptionsFilter());
-
-  // Sajikan file upload statis (menghormati UPLOAD_DIR dari docker-compose.prod)
-  const uploadRoot = path.resolve(
-    config.get<string>('UPLOAD_DIR') ?? path.join(process.cwd(), 'uploads'),
-  );
-  app.useStaticAssets(uploadRoot, {
-    prefix: '/uploads/',
-  });
 
   app.enableShutdownHooks();
 

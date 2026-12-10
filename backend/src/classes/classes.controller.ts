@@ -8,22 +8,24 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { CurrentUser, Roles } from '../common';
+import type { SafeUser } from '../common';
 import { ClassesService } from './classes.service';
 import { CreateClassDto } from './dto/create-class.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
-import { Public } from '../common/decorators/public.decorator';
-import { SkipResponseWrap } from '../common/decorators/skip-response-wrap.decorator';
 
-// TODO: hapus @Public() & @SkipResponseWrap() setelah frontend modul classes terintegrasi AuthProvider & services/api
-@Public()
-@SkipResponseWrap()
 @Controller('classes')
 export class ClassesController {
   constructor(private readonly classesService: ClassesService) {}
 
   @Post()
-  create(@Body() createClassDto: CreateClassDto) {
-    return this.classesService.create(createClassDto);
+  @Roles(Role.ADMIN, Role.LECTURER)
+  create(
+    @Body() createClassDto: CreateClassDto,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.classesService.create(createClassDto, actor);
   }
 
   @Get()
@@ -38,20 +40,29 @@ export class ClassesController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.classesService.findOne(id);
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.classesService.findOne(id, actor);
   }
 
   @Patch(':id')
+  @Roles(Role.ADMIN, Role.LECTURER)
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateClassDto: UpdateClassDto,
+    @CurrentUser() actor: SafeUser,
   ) {
-    return this.classesService.update(id, updateClassDto);
+    return this.classesService.update(id, updateClassDto, actor);
   }
 
   @Delete(':id')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.classesService.remove(id);
+  @Roles(Role.ADMIN, Role.LECTURER)
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.classesService.remove(id, actor);
   }
 }

@@ -5,10 +5,14 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from '../prisma/prisma.service';
-import { GradesService } from './grades.service';
+import { GradeActor, GradesService } from './grades.service';
 
 describe('GradesService', () => {
   let service: GradesService;
+
+  const lecturerActor: GradeActor = { id: 2, role: 'LECTURER' };
+  const otherLecturerActor: GradeActor = { id: 3, role: 'LECTURER' };
+  const studentActor: GradeActor = { id: 4, role: 'STUDENT' };
 
   const mockPrisma = {
     user: {
@@ -62,12 +66,6 @@ describe('GradesService', () => {
           },
         },
       });
-      mockPrisma.user.findUnique.mockResolvedValue({
-        id: 2,
-        name: 'Dosen PAW',
-        email: 'dosen.paw@pawlms.ac.id',
-        role: 'LECTURER',
-      });
       const createdGrade = {
         id: 1,
         submissionId: 10,
@@ -77,12 +75,14 @@ describe('GradesService', () => {
       };
       mockPrisma.grade.create.mockResolvedValue(createdGrade);
 
-      const result = await service.create({
-        submissionId: 10,
-        score: 88.5,
-        feedback: '  Implementasi rapi dan lengkap.  ',
-        gradedBy: 2,
-      });
+      const result = await service.create(
+        {
+          submissionId: 10,
+          score: 88.5,
+          feedback: '  Implementasi rapi dan lengkap.  ',
+        },
+        lecturerActor,
+      );
 
       expect(result).toEqual(createdGrade);
       expect(mockPrisma.grade.create).toHaveBeenCalledWith(
@@ -101,11 +101,13 @@ describe('GradesService', () => {
       mockPrisma.submission.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.create({
-          submissionId: 999,
-          score: 80,
-          gradedBy: 2,
-        }),
+        service.create(
+          {
+            submissionId: 999,
+            score: 80,
+          },
+          lecturerActor,
+        ),
       ).rejects.toThrow(NotFoundException);
 
       expect(mockPrisma.grade.create).not.toHaveBeenCalled();
@@ -122,11 +124,13 @@ describe('GradesService', () => {
       });
 
       await expect(
-        service.create({
-          submissionId: 10,
-          score: 90,
-          gradedBy: 2,
-        }),
+        service.create(
+          {
+            submissionId: 10,
+            score: 90,
+          },
+          lecturerActor,
+        ),
       ).rejects.toThrow(ConflictException);
 
       expect(mockPrisma.grade.create).not.toHaveBeenCalled();
@@ -141,19 +145,15 @@ describe('GradesService', () => {
           class: { id: 1, lecturerId: 2 },
         },
       });
-      mockPrisma.user.findUnique.mockResolvedValue({
-        id: 3,
-        name: 'Dosen Lain',
-        email: 'dosen.lain@pawlms.ac.id',
-        role: 'LECTURER',
-      });
 
       await expect(
-        service.create({
-          submissionId: 10,
-          score: 75,
-          gradedBy: 3,
-        }),
+        service.create(
+          {
+            submissionId: 10,
+            score: 75,
+          },
+          otherLecturerActor,
+        ),
       ).rejects.toThrow(ForbiddenException);
 
       expect(mockPrisma.grade.create).not.toHaveBeenCalled();
@@ -168,19 +168,15 @@ describe('GradesService', () => {
           class: { id: 1, lecturerId: 2 },
         },
       });
-      mockPrisma.user.findUnique.mockResolvedValue({
-        id: 4,
-        name: 'Mahasiswa 1',
-        email: 'mahasiswa1@pawlms.ac.id',
-        role: 'STUDENT',
-      });
 
       await expect(
-        service.create({
-          submissionId: 10,
-          score: 100,
-          gradedBy: 4,
-        }),
+        service.create(
+          {
+            submissionId: 10,
+            score: 100,
+          },
+          studentActor,
+        ),
       ).rejects.toThrow(ForbiddenException);
 
       expect(mockPrisma.grade.create).not.toHaveBeenCalled();
@@ -231,7 +227,7 @@ describe('GradesService', () => {
         ],
       });
 
-      const result = await service.findByAssignment(1);
+      const result = await service.findByAssignment(1, lecturerActor);
 
       expect(result.summary).toEqual({
         totalSubmissions: 3,
@@ -243,6 +239,14 @@ describe('GradesService', () => {
       });
       expect(result.submissions).toHaveLength(3);
       expect(result.assignment.id).toBe(1);
+    });
+  });
+
+  describe('findByStudent', () => {
+    it('menolak mahasiswa melihat nilai milik mahasiswa lain', async () => {
+      await expect(service.findByStudent(5, studentActor)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 
@@ -265,12 +269,6 @@ describe('GradesService', () => {
           },
         },
       });
-      mockPrisma.user.findUnique.mockResolvedValue({
-        id: 2,
-        name: 'Dosen PAW',
-        email: 'dosen.paw@pawlms.ac.id',
-        role: 'LECTURER',
-      });
       const updatedGrade = {
         id: 1,
         submissionId: 10,
@@ -280,11 +278,14 @@ describe('GradesService', () => {
       };
       mockPrisma.grade.update.mockResolvedValue(updatedGrade);
 
-      const result = await service.update(1, {
-        score: 92,
-        feedback: 'Sudah diperbaiki dengan sangat baik.',
-        gradedBy: 2,
-      });
+      const result = await service.update(
+        1,
+        {
+          score: 92,
+          feedback: 'Sudah diperbaiki dengan sangat baik.',
+        },
+        lecturerActor,
+      );
 
       expect(result).toEqual(updatedGrade);
       expect(mockPrisma.grade.update).toHaveBeenCalledWith(

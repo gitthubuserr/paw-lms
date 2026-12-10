@@ -14,12 +14,14 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Role } from '@prisma/client';
 import { diskStorage } from 'multer';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Express, Response } from 'express';
-import { Public } from '../common/decorators/public.decorator';
-import { SkipResponseWrap } from '../common/decorators/skip-response-wrap.decorator';
+import { CurrentUser, Roles, SkipResponseWrap } from '../common';
+import type { SafeUser } from '../common';
+import { CleanupUploadedFileInterceptor } from './cleanup-uploaded-file.interceptor';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
 import { MaterialsService } from './materials.service';
@@ -87,40 +89,59 @@ const materialFileFilter = (
   cb(null, true);
 };
 
-// TODO: hapus @Public() & @SkipResponseWrap() setelah frontend modul materials terintegrasi AuthProvider & services/api
-@Public()
-@SkipResponseWrap()
 @Controller('materials')
 export class MaterialsController {
   constructor(private readonly materialsService: MaterialsService) {}
 
   @Get()
-  findAll(@Query('classId') classId?: string) {
-    const parsedClassId = classId ? Number(classId) : undefined;
-    return this.materialsService.findAll(
-      parsedClassId && !Number.isNaN(parsedClassId) ? parsedClassId : undefined,
-    );
+  findAll(
+    @CurrentUser() actor: SafeUser,
+    @Query('classId') classId?: string,
+  ) {
+    if (classId !== undefined && classId !== '') {
+      const parsedClassId = Number(classId);
+      if (!Number.isInteger(parsedClassId) || parsedClassId < 1) {
+        throw new BadRequestException('classId harus berupa bilangan bulat positif');
+      }
+      return this.materialsService.findAll(actor, parsedClassId);
+    }
+    return this.materialsService.findAll(actor);
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.materialsService.findOne(id);
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.materialsService.findOne(id, actor);
   }
 
   @Get(':id/download')
+  @SkipResponseWrap()
   async download(
     @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: SafeUser,
     @Res() res: Response,
+    @Query('inline') inline?: string,
   ) {
-    const material = await this.materialsService.findOne(id);
+    const material = await this.materialsService.findOne(id, actor);
     const localFilePath = this.materialsService.resolveLocalFilePath(
       material.fileUrl,
     );
 
     if (localFilePath) {
       const ext = path.extname(localFilePath);
-      const safeTitle = material.title.replace(/[^a-zA-Z0-9-_ ]/g, '_');
-      return res.download(localFilePath, `${safeTitle}${ext}`);
+      const safeTitle =
+        material.title.replace(/[^a-zA-Z0-9-_ ]/g, '_').trim() || 'materi';
+      const fileName = `${safeTitle}${ext}`;
+
+      if (inline === '1' || inline === 'true') {
+        res.type(ext);
+        res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
+        return res.sendFile(localFilePath);
+      }
+
+      return res.download(localFilePath, fileName);
     }
 
     if (this.materialsService.isValidExternalUrl(material.fileUrl)) {
@@ -131,7 +152,9 @@ export class MaterialsController {
   }
 
   @Post()
+  @Roles(Role.ADMIN, Role.LECTURER)
   @UseInterceptors(
+    CleanupUploadedFileInterceptor,
     FileInterceptor('file', {
       storage: materialStorage,
       fileFilter: materialFileFilter,
@@ -140,23 +163,28 @@ export class MaterialsController {
   )
   create(
     @Body() dto: CreateMaterialDto,
+    @CurrentUser() actor: SafeUser,
     @UploadedFile() file?: Express.Multer.File,
   ) {
     const resolvedFileUrl = file
       ? `/uploads/materials/${file.filename}`
       : dto.fileUrl ?? '';
 
-    return this.materialsService.create({
-      classId: dto.classId,
-      title: dto.title,
-      fileUrl: resolvedFileUrl,
-      isUploadedFile: Boolean(file),
-      lecturerId: dto.lecturerId,
-    });
+    return this.materialsService.create(
+      {
+        classId: dto.classId,
+        title: dto.title,
+        fileUrl: resolvedFileUrl,
+        isUploadedFile: Boolean(file),
+      },
+      actor,
+    );
   }
 
   @Patch(':id')
+  @Roles(Role.ADMIN, Role.LECTURER)
   @UseInterceptors(
+    CleanupUploadedFileInterceptor,
     FileInterceptor('file', {
       storage: materialStorage,
       fileFilter: materialFileFilter,
@@ -166,32 +194,31 @@ export class MaterialsController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateMaterialDto,
+    @CurrentUser() actor: SafeUser,
     @UploadedFile() file?: Express.Multer.File,
   ) {
     const resolvedFileUrl = file
       ? `/uploads/materials/${file.filename}`
       : dto.fileUrl;
 
-    return this.materialsService.update(id, {
-      title: dto.title,
-      classId: dto.classId,
-      fileUrl: resolvedFileUrl,
-      isUploadedFile: Boolean(file),
-      lecturerId: dto.lecturerId,
-    });
+    return this.materialsService.update(
+      id,
+      {
+        title: dto.title,
+        classId: dto.classId,
+        fileUrl: resolvedFileUrl,
+        isUploadedFile: Boolean(file),
+      },
+      actor,
+    );
   }
 
   @Delete(':id')
+  @Roles(Role.ADMIN, Role.LECTURER)
   remove(
     @Param('id', ParseIntPipe) id: number,
-    @Query('lecturerId') lecturerId?: string,
+    @CurrentUser() actor: SafeUser,
   ) {
-    const parsedLecturerId = lecturerId ? Number(lecturerId) : undefined;
-    return this.materialsService.remove(
-      id,
-      parsedLecturerId && !Number.isNaN(parsedLecturerId)
-        ? parsedLecturerId
-        : undefined,
-    );
+    return this.materialsService.remove(id, actor);
   }
 }

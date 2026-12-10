@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import {
   Bricolage_Grotesque,
   Geist,
@@ -48,7 +49,15 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} ${display.variable} ${body.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <AuthProvider>{children}</AuthProvider>
+        <Suspense
+          fallback={
+            <div className="splash" role="status" aria-live="polite">
+              Memeriksa autentikasi...
+            </div>
+          }
+        >
+          <AuthProvider>{children}</AuthProvider>
+        </Suspense>
       </body>
     </html>
   );

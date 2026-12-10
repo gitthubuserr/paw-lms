@@ -9,66 +9,88 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { GradesService } from './grades.service';
+import { Role } from '@prisma/client';
+import { CurrentUser, Roles } from '../common';
+import type { SafeUser } from '../common';
 import { CreateGradeDto } from './dto/create-grade.dto';
-import { UpdateGradeDto } from './dto/update-grade.dto';
 import { QueryGradeDto } from './dto/query-grade.dto';
-import { Public } from '../common/decorators/public.decorator';
-import { SkipResponseWrap } from '../common/decorators/skip-response-wrap.decorator';
+import { UpdateGradeDto } from './dto/update-grade.dto';
+import { GradesService } from './grades.service';
 
-// TODO: hapus @Public() & @SkipResponseWrap() setelah frontend modul grades terintegrasi AuthProvider & services/api
-@Public()
-@SkipResponseWrap()
 @Controller('grades')
 export class GradesController {
   constructor(private readonly gradesService: GradesService) {}
 
   @Post()
-  create(@Body() createGradeDto: CreateGradeDto) {
-    return this.gradesService.create(createGradeDto);
+  @Roles(Role.ADMIN, Role.LECTURER)
+  create(
+    @Body() createGradeDto: CreateGradeDto,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.gradesService.create(createGradeDto, actor);
   }
 
   @Get()
-  findAll(@Query() query: QueryGradeDto) {
-    return this.gradesService.findAll(query);
+  findAll(@Query() query: QueryGradeDto, @CurrentUser() actor: SafeUser) {
+    return this.gradesService.findAll(query, actor);
   }
 
   @Get('students')
+  @Roles(Role.ADMIN, Role.LECTURER)
   findStudents() {
     return this.gradesService.findStudents();
   }
 
   @Get('assignment/:assignmentId')
-  findByAssignment(@Param('assignmentId', ParseIntPipe) assignmentId: number) {
-    return this.gradesService.findByAssignment(assignmentId);
+  @Roles(Role.ADMIN, Role.LECTURER)
+  findByAssignment(
+    @Param('assignmentId', ParseIntPipe) assignmentId: number,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.gradesService.findByAssignment(assignmentId, actor);
   }
 
   @Get('submission/:submissionId')
-  findBySubmission(@Param('submissionId', ParseIntPipe) submissionId: number) {
-    return this.gradesService.findBySubmission(submissionId);
+  findBySubmission(
+    @Param('submissionId', ParseIntPipe) submissionId: number,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.gradesService.findBySubmission(submissionId, actor);
   }
 
   @Get('student/:studentId')
-  findByStudent(@Param('studentId', ParseIntPipe) studentId: number) {
-    return this.gradesService.findByStudent(studentId);
+  findByStudent(
+    @Param('studentId', ParseIntPipe) studentId: number,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.gradesService.findByStudent(studentId, actor);
   }
 
   // WAJIB paling bawah di antara route GET
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.gradesService.findOne(id);
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.gradesService.findOne(id, actor);
   }
 
   @Patch(':id')
+  @Roles(Role.ADMIN, Role.LECTURER)
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateGradeDto: UpdateGradeDto,
+    @CurrentUser() actor: SafeUser,
   ) {
-    return this.gradesService.update(id, updateGradeDto);
+    return this.gradesService.update(id, updateGradeDto, actor);
   }
 
   @Delete(':id')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.gradesService.remove(id);
+  @Roles(Role.ADMIN, Role.LECTURER)
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.gradesService.remove(id, actor);
   }
 }

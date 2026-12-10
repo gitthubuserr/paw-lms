@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
-import { Response } from 'express';
+import type { Express, Request, Response } from 'express';
+import { cleanupUploadedFileIfWithinUploadDir } from '../../materials/cleanup-uploaded-file.interceptor';
 
 /**
  * Format error seragam untuk seluruh API:
@@ -11,7 +12,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost) {
-    const res = host.switchToHttp().getResponse<Response>();
+    const http = host.switchToHttp();
+    const req = http.getRequest<Request & { file?: Express.Multer.File }>();
+    const res = http.getResponse<Response>();
+
+    cleanupUploadedFileIfWithinUploadDir(req?.file?.path);
+
     let status = 500;
     let message = 'Terjadi kesalahan pada server';
     let errors: string[] | undefined;
@@ -34,6 +40,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     } else {
       // Error tak terduga: detail hanya ke log server, tidak ke klien.
       this.logger.error(exception instanceof Error ? exception.stack : String(exception));
+    }
+
+    if (res.headersSent) {
+      return;
     }
 
     res.status(status).json({ success: false, statusCode: status, message, errors });
