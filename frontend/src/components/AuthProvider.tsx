@@ -7,11 +7,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
 import { usePathname, useRouter } from 'next/navigation';
 import { roleHome, User } from '@/lib/types';
+import { setUnauthorizedHandler } from '@/services/api';
 import { authService } from '@/services/auth';
 
 interface AuthState {
@@ -36,14 +38,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const handlingUnauthorizedRef = useRef(false);
 
   const isPublicRoute = publicRoutes.includes(pathname);
+
+  // Daftarkan handler global 401 (sesi habis / akun dinonaktifkan di tengah sesi)
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      if (handlingUnauthorizedRef.current) return;
+      handlingUnauthorizedRef.current = true;
+      void authService
+        .logout()
+        .catch(() => {})
+        .finally(() => {
+          setUser(null);
+        });
+    });
+
+    return () => {
+      setUnauthorizedHandler(null);
+    };
+  }, []);
 
   // Periksa session dari backend
   useEffect(() => {
     authService
       .me()
-      .then(setUser)
+      .then((u) => {
+        handlingUnauthorizedRef.current = false;
+        setUser(u);
+      })
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
   }, []);
@@ -69,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const u = await authService.login(email, password);
+    handlingUnauthorizedRef.current = false;
     setUser(u);
     return u;
   }, []);

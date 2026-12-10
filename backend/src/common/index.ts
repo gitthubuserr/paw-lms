@@ -8,3 +8,4 @@ export * from './decorators/current-user.decorator';
 export * from './decorators/skip-response-wrap.decorator';
 export * from './guards/jwt-auth.guard';
 export * from './guards/roles.guard';
+export * from './interceptors/cleanup-uploaded-file.interceptor';
