@@ -12,7 +12,7 @@ Cocok sebagai bahan penjelasan ke dosen/penguji.
 | Role-based access control | `RolesGuard` + dekorator `@Roles()`, enum `ADMIN / LECTURER / STUDENT` |
 | CRUD pengguna | `/api/users` (khusus admin): daftar + cari + filter + paginasi, tambah, ubah, nonaktifkan, hapus |
 | Profil pengguna | `PATCH /api/users/me/profile`, `PATCH /api/users/me/password`, halaman `/profile` |
-| Guard/middleware akses | `JwtAuthGuard` global, `RolesGuard` global, `middleware.ts` di Next.js |
+| Guard/middleware akses | `JwtAuthGuard` global, `RolesGuard` global, `proxy.ts` di Next.js (`frontend/proxy.ts`) |
 | Dashboard per role | `/dashboard/admin`, `/dashboard/lecturer`, `/dashboard/student` |
 
 ## 2. Keputusan teknis dan alasannya
@@ -54,7 +54,7 @@ dan solusinya adalah menonaktifkan akun.
 **Format respons seragam.** Sukses: `{ success, data, meta? }`. Gagal: `{ success:false, statusCode, message, errors? }`.
 Frontend cukup satu cara membaca hasil dari semua modul.
 
-**ID memakai UUID.** ID tidak berurutan sehingga tidak bisa ditebak lewat enumerasi (`/users/1`, `/users/2`, ...).
+**ID memakai `Int autoincrement`.** Sesuai `backend/prisma/schema.prisma`, seluruh entitas memakai `Int @id @default(autoincrement())`. Untuk mencegah akses lintas data lewat enumerasi ID (`/users/1`, `/classes/2`, ...), setiap endpoint menerapkan validasi RBAC dan kepemilikan (ownership) di backend.
 
 ## 3. Perubahan dari rancangan awal tabel `users`
 
@@ -107,9 +107,9 @@ pengunjung asli di belakang Nginx, bukan IP Nginx.
 
 ```bash
 curl -i -c cookies.txt -H "Content-Type: application/json" \
-  -d '{"email":"admin@lms.test","password":"Admin12345"}' http://localhost:4000/api/auth/login
-curl -b cookies.txt http://localhost:4000/api/auth/me
-curl -b cookies.txt "http://localhost:4000/api/users?role=STUDENT&limit=5"
+  -d '{"email":"admin@lms.test","password":"Admin12345"}' http://localhost:3001/api/auth/login
+curl -b cookies.txt http://localhost:3001/api/auth/me
+curl -b cookies.txt "http://localhost:3001/api/users?role=STUDENT&limit=5"
 ```
 
 ## 6. Daftar uji untuk demo

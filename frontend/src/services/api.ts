@@ -12,6 +12,22 @@ interface Options {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   query?: Query;
+  skipAuthRedirect?: boolean;
+}
+
+const UNAUTHORIZED_EXCLUDED_PATHS = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/logout',
+  '/auth/me',
+  '/users/me/password',
+]);
+
+let unauthorizedHandler: (() => void) | null = null;
+
+/** Daftarkan handler global yang dipanggil saat backend mengembalikan 401 (sesi habis / akun nonaktif). */
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
 }
 
 /**
@@ -20,7 +36,10 @@ interface Options {
  * - semua error dinormalisasi menjadi ApiError (message sudah berbahasa Indonesia dari backend)
  * Modul lain cukup memakai fungsi ini: request<T>('/classes', { method: 'POST', body })
  */
-export async function request<T>(path: string, { method = 'GET', body, query }: Options = {}): Promise<ApiResponse<T>> {
+export async function request<T>(
+  path: string,
+  { method = 'GET', body, query, skipAuthRedirect = false }: Options = {},
+): Promise<ApiResponse<T>> {
   const params = new URLSearchParams();
   Object.entries(query ?? {}).forEach(([k, v]) => {
     if (v !== undefined && v !== '') params.set(k, String(v));
@@ -49,6 +68,14 @@ export async function request<T>(path: string, { method = 'GET', body, query }: 
 
   const json = await res.json().catch(() => null);
   if (!res.ok) {
+    const normalizedPath = path.split('?')[0];
+    if (
+      res.status === 401 &&
+      !skipAuthRedirect &&
+      !UNAUTHORIZED_EXCLUDED_PATHS.has(normalizedPath)
+    ) {
+      unauthorizedHandler?.();
+    }
     throw new ApiError(json?.message ?? 'Terjadi kesalahan pada server', res.status, json?.errors);
   }
   return json as ApiResponse<T>;
