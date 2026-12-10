@@ -173,7 +173,7 @@ export default function LecturerHome() {
 
               {data.classes.length === 0 ? (
                 <p className="empty">
-                  Anda belum mengampu kelas mana pun. Buat kelas baru melalui menu Daftar Kelas.
+                  Anda belum mengampu kelas mana pun. Hubungi administrator untuk penugasan mata kuliah.
                 </p>
               ) : (
                 <div className="space-y-3">

@@ -130,6 +130,7 @@ useEffect(() => {
     e.preventDefault();
 
     if (!name.trim()) return;
+    if (!editingId && !canCreate) return;
     if (isAdmin && !lecturerId) return;
 
     setSubmitting(true);
@@ -274,7 +275,7 @@ useEffect(() => {
       )}
 
       {/* Form tambah dan edit */}
-      {isFormOpen && canCreate && (
+      {isFormOpen && (canCreate || editingId !== null) && (
         <form
           onSubmit={handleSubmit}
           className="panel space-y-4"
