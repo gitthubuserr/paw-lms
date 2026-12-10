@@ -10,6 +10,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { validateEnv } from './config/env.validation';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { EnrollmentsModule } from './enrollments/enrollments.module';
 import { GradesModule } from './grades/grades.module';
 import { HealthController } from './health.controller';
@@ -36,6 +37,7 @@ import { UsersModule } from './users/users.module';
     EnrollmentsModule,
     GradesModule,
     MaterialsModule,
+    DashboardModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
