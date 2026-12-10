@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -27,19 +28,21 @@ interface ClassItem {
 
 export default function ClassesPage() {
   const { user } = useAuth();
+
   const isAdmin = user?.role === 'ADMIN';
-  const canCreate = user?.role === 'ADMIN' || user?.role === 'LECTURER';
+  const isLecturer = user?.role === 'LECTURER';
+  const canCreate = isAdmin;
 
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [lecturers, setLecturers] = useState<Lecturer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Pencarian & Filter
+  // Pencarian dan filter
   const [searchQuery, setSearchQuery] = useState('');
   const [lecturerFilter, setLecturerFilter] = useState<string>('ALL');
 
-  // Form Tambah / Edit
+  // Form tambah dan edit
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState('');
@@ -49,56 +52,71 @@ export default function ClassesPage() {
 
   const [refreshKey, setRefreshKey] = useState(0);
 
-  useEffect(() => {
-    let ignore = false;
 
-    async function loadClasses() {
-      setLoading(true);
-      try {
-        const [classesRes, lecturersRes] = await Promise.all([
-          request<ClassItem[]>('/classes'),
-          request<Lecturer[]>('/classes/lecturers'),
-        ]);
-        if (ignore) return;
-        setClasses(classesRes.data ?? []);
-        setLecturers(lecturersRes.data ?? []);
-        setError('');
-      } catch (err: unknown) {
-        if (!ignore) {
-          setError(errorMessage(err));
-        }
-      } finally {
-        if (!ignore) {
-          setLoading(false);
-        }
+// Mengambil data kelas
+useEffect(() => {
+  let ignore = false;
+
+  async function loadClasses() {
+    setLoading(true);
+
+    try {
+      const classesPromise = request<ClassItem[]>('/classes');
+
+      const lecturersPromise =
+        user?.role === 'ADMIN'
+          ? request<Lecturer[]>('/classes/lecturers')
+          : Promise.resolve({ data: [] as Lecturer[] });
+
+      const [classesRes, lecturersRes] = await Promise.all([
+        classesPromise,
+        lecturersPromise,
+      ]);
+
+      if (ignore) return;
+
+      setClasses(classesRes.data ?? []);
+      setLecturers(lecturersRes.data ?? []);
+      setError('');
+    } catch (err: unknown) {
+      if (!ignore) {
+        setError(errorMessage(err));
+      }
+    } finally {
+      if (!ignore) {
+        setLoading(false);
       }
     }
+  }
 
-    void loadClasses();
+  void loadClasses();
 
-    return () => {
-      ignore = true;
-    };
-  }, [refreshKey]);
+  return () => {
+    ignore = true;
+  };
+}, [refreshKey, user?.role]);
 
+  // Hak akses pengelolaan kelas
   const canManageClass = (item: ClassItem) =>
-    user?.role === 'ADMIN' ||
-    (user?.role === 'LECTURER' && item.lecturerId === user.id);
+    isAdmin ||
+    (isLecturer && item.lecturerId === user?.id);
 
+  // Membuka form tambah kelas
   const openCreateForm = () => {
     if (!canCreate) return;
+
     setEditingId(null);
     setName('');
     setDescription('');
-    setLecturerId(
-      user?.role === 'LECTURER' ? user.id : (lecturers[0]?.id ?? ''),
-    );
+    setLecturerId(lecturers[0]?.id ?? '');
     setError('');
     setIsFormOpen(true);
   };
 
+  // Membuka form edit kelas
   const openEditForm = (item: ClassItem) => {
     if (!canManageClass(item)) return;
+
     setEditingId(item.id);
     setName(item.name);
     setDescription(item.description || '');
@@ -107,13 +125,16 @@ export default function ClassesPage() {
     setIsFormOpen(true);
   };
 
+  // Menyimpan kelas
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
     if (!name.trim()) return;
     if (isAdmin && !lecturerId) return;
 
     setSubmitting(true);
     setError('');
+
     try {
       const payload: {
         name: string;
@@ -149,46 +170,91 @@ export default function ClassesPage() {
     }
   };
 
+  // Menghapus kelas
   const handleDelete = async (item: ClassItem) => {
     if (!canManageClass(item)) return;
+
     const confirmed = window.confirm(
       `Yakin ingin menghapus kelas "${item.name}"?\n\nPERINGATAN: Seluruh peserta, materi, tugas, dan nilai di dalam kelas ini akan ikut terhapus permanen.`,
     );
+
     if (!confirmed) return;
 
     setError('');
+
     try {
-      await request(`/classes/${item.id}`, { method: 'DELETE' });
+      await request(`/classes/${item.id}`, {
+        method: 'DELETE',
+      });
+
       setRefreshKey((prev) => prev + 1);
     } catch (err: unknown) {
       setError(errorMessage(err));
     }
   };
 
+  // Filter kelas berdasarkan role, pencarian, dan dosen
   const filteredClasses = classes.filter((item) => {
-    const query = searchQuery.toLowerCase();
+    // Dosen hanya boleh melihat kelas yang diampunya
+    if (
+      isLecturer &&
+      item.lecturerId !== user?.id
+    ) {
+      return false;
+    }
+
+    const query = searchQuery.toLowerCase().trim();
+
     const matchesSearch =
       item.name.toLowerCase().includes(query) ||
-      Boolean(item.description && item.description.toLowerCase().includes(query));
+      Boolean(
+        item.description &&
+        item.description.toLowerCase().includes(query)
+      );
+
+    // Filter dosen hanya berlaku untuk admin
     const matchesLecturer =
-      lecturerFilter === 'ALL' || item.lecturerId === Number(lecturerFilter);
+      !isAdmin ||
+      lecturerFilter === 'ALL' ||
+      item.lecturerId === Number(lecturerFilter);
 
     return matchesSearch && matchesLecturer;
   });
 
-  const isFiltering = searchQuery.trim() !== '' || lecturerFilter !== 'ALL';
+  const isFiltering =
+    searchQuery.trim() !== '' ||
+    (isAdmin && lecturerFilter !== 'ALL');
 
   return (
     <div className="space-y-6">
+
+      {/* Header halaman */}
       <div className="page-head">
         <div>
-          <h1>Daftar Kelas</h1>
-          <p className="muted">
-            {canCreate
-              ? 'Kelola daftar mata kuliah dan dosen pengampu.'
-              : 'Jelajahi daftar mata kuliah yang tersedia.'}
-          </p>
+          {isAdmin ? (
+            <>
+              <h1>Daftar Kelas</h1>
+              <p className="muted">
+                Kelola daftar mata kuliah dan dosen pengampu.
+              </p>
+            </>
+          ) : isLecturer ? (
+            <>
+              <h1>Mata Kuliah yang Diampu</h1>
+              <p className="muted">
+                Daftar mata kuliah yang menjadi tanggung jawab Anda.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>Daftar Mata Kuliah</h1>
+              <p className="muted">
+                Jelajahi daftar mata kuliah yang tersedia.
+              </p>
+            </>
+          )}
         </div>
+
         {canCreate && (
           <button
             type="button"
@@ -200,15 +266,24 @@ export default function ClassesPage() {
         )}
       </div>
 
+      {/* Pesan error */}
       {error && (
         <div className="notice notice-danger" role="alert">
           {error}
         </div>
       )}
 
+      {/* Form tambah dan edit */}
       {isFormOpen && canCreate && (
-        <form onSubmit={handleSubmit} className="panel space-y-4">
-          <h2>{editingId ? 'Edit Informasi Kelas' : 'Buat Kelas Baru'}</h2>
+        <form
+          onSubmit={handleSubmit}
+          className="panel space-y-4"
+        >
+          <h2>
+            {editingId
+              ? 'Edit Informasi Kelas'
+              : 'Buat Kelas Baru'}
+          </h2>
 
           <label className="field">
             <span>Nama Kelas *</span>
@@ -232,28 +307,32 @@ export default function ClassesPage() {
             />
           </label>
 
-          {isAdmin ? (
+          {isAdmin && (
             <label className="field">
               <span>Dosen Pengampu *</span>
               <select
                 required
                 value={lecturerId}
                 onChange={(e) =>
-                  setLecturerId(e.target.value ? Number(e.target.value) : '')
+                  setLecturerId(
+                    e.target.value
+                      ? Number(e.target.value)
+                      : ''
+                  )
                 }
               >
                 <option value="">-- Pilih Dosen --</option>
+
                 {lecturers.map((dosen) => (
-                  <option key={dosen.id} value={dosen.id}>
+                  <option
+                    key={dosen.id}
+                    value={dosen.id}
+                  >
                     {dosen.name} ({dosen.email})
                   </option>
                 ))}
               </select>
             </label>
-          ) : (
-            <p className="muted small">
-              Dosen pengampu: <strong>{user?.name}</strong> ({user?.email})
-            </p>
           )}
 
           <div className="flex justify-end gap-2 pt-2">
@@ -264,6 +343,7 @@ export default function ClassesPage() {
             >
               Batal
             </button>
+
             <button
               type="submit"
               disabled={submitting}
@@ -275,28 +355,39 @@ export default function ClassesPage() {
         </form>
       )}
 
-      {/* Bar Pencarian & Filter */}
+      {/* Pencarian dan filter */}
       <div className="panel flex flex-col gap-3 sm:flex-row sm:items-center">
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari nama atau deskripsi kelas..."
+          placeholder="Cari nama atau deskripsi mata kuliah..."
           className="flex-1"
         />
 
-        <select
-          value={lecturerFilter}
-          onChange={(e) => setLecturerFilter(e.target.value)}
-          className="sm:w-64"
-        >
-          <option value="ALL">Semua Dosen Pengampu</option>
-          {lecturers.map((dosen) => (
-            <option key={dosen.id} value={String(dosen.id)}>
-              {dosen.name}
+        {/* Dropdown filter hanya untuk admin */}
+        {isAdmin && (
+          <select
+            value={lecturerFilter}
+            onChange={(e) =>
+              setLecturerFilter(e.target.value)
+            }
+            className="sm:w-64"
+          >
+            <option value="ALL">
+              Semua Dosen Pengampu
             </option>
-          ))}
-        </select>
+
+            {lecturers.map((dosen) => (
+              <option
+                key={dosen.id}
+                value={String(dosen.id)}
+              >
+                {dosen.name}
+              </option>
+            ))}
+          </select>
+        )}
 
         {isFiltering && (
           <button
@@ -312,17 +403,24 @@ export default function ClassesPage() {
         )}
       </div>
 
-      {/* Daftar Kelas */}
+      {/* Daftar mata kuliah */}
       {loading ? (
-        <p className="muted">Memuat data kelas...</p>
-      ) : classes.length === 0 ? (
-        <div className="panel empty">
-          Belum ada kelas.
-          {canCreate && ' Klik tombol "+ Tambah Kelas" untuk memulai.'}
-        </div>
+        <p className="muted">
+          Memuat data mata kuliah...
+        </p>
       ) : filteredClasses.length === 0 ? (
         <div className="panel empty">
-          Tidak ada kelas yang sesuai dengan pencarian atau filter dosen.
+          {isLecturer
+            ? 'Anda belum memiliki mata kuliah yang diampu.'
+            : isFiltering
+              ? 'Tidak ada mata kuliah yang sesuai dengan pencarian atau filter.'
+              : 'Belum ada mata kuliah.'}
+
+          {canCreate && !isFiltering && (
+            <p>
+              Klik tombol &quot;Tambah Kelas&quot; untuk melanjutkan.
+            </p>
+          )}
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -338,9 +436,12 @@ export default function ClassesPage() {
                 >
                   {item.name}
                 </Link>
+
                 <p className="line-clamp-2 text-sm text-slate-600">
-                  {item.description || 'Tidak ada deskripsi.'}
+                  {item.description ||
+                    'Tidak ada deskripsi.'}
                 </p>
+
                 <p className="text-xs text-slate-500">
                   Dosen:{' '}
                   <span className="font-semibold text-slate-800">
@@ -351,10 +452,19 @@ export default function ClassesPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-600">
                 <div className="flex gap-3">
-                  <span>{item._count?.enrollments ?? 0} Mahasiswa</span>
-                  <span>{item._count?.materials ?? 0} Materi</span>
-                  <span>{item._count?.assignments ?? 0} Tugas</span>
+                  <span>
+                    {item._count?.enrollments ?? 0} Mahasiswa
+                  </span>
+
+                  <span>
+                    {item._count?.materials ?? 0} Materi
+                  </span>
+
+                  <span>
+                    {item._count?.assignments ?? 0} Tugas
+                  </span>
                 </div>
+
                 {canManageClass(item) && (
                   <div className="flex gap-2">
                     <button
@@ -364,6 +474,7 @@ export default function ClassesPage() {
                     >
                       Edit
                     </button>
+
                     <button
                       type="button"
                       onClick={() => handleDelete(item)}
