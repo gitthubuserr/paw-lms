@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
+import { BrandLogo } from '@/components/BrandLogo';
 import { errorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
 
@@ -38,6 +39,7 @@ export default function RegisterPage() {
 
   return (
     <div className="auth-card">
+      <BrandLogo variant="full" surface="light" className="auth-brand" />
       <h2>Buat akun mahasiswa</h2>
       <p className="muted">Akun dosen dibuat oleh administrator.</p>
 

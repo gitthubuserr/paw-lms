@@ -15,6 +15,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { roleHome, User } from '@/lib/types';
 import { setUnauthorizedHandler } from '@/services/api';
 import { authService } from '@/services/auth';
+import { BrandLogo } from './BrandLogo';
 
 interface AuthState {
   user: User | null;
@@ -116,7 +117,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   if (loading) {
     return (
       <div className="splash" role="status" aria-live="polite">
-        Memeriksa autentikasi...
+        <div className="splash-inner">
+          <BrandLogo variant="mark" surface="light" />
+          <span>Memeriksa autentikasi...</span>
+        </div>
       </div>
     );
   }
