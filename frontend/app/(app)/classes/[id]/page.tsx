@@ -1,10 +1,13 @@
 'use client';
 
+import { Download, Plus } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import EnrollmentManager from '@/components/EnrollmentManager';
+import { DetailSkeleton } from '@/components/Skeleton';
 import { errorMessage, request } from '@/services/api';
 
 interface ClassDetail {
@@ -87,7 +90,7 @@ function ClassDetailContent() {
     });
 
   if (loading) {
-    return <p className="muted">Memuat detail kelas...</p>;
+    return <DetailSkeleton />;
   }
 
   if (error || !data) {
@@ -130,7 +133,9 @@ function ClassDetailContent() {
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
           <h1>{data.name}</h1>
           {data.createdAt && (
-            <span className="muted small">Dibuat {formatDate(data.createdAt)}</span>
+            <span className="muted small">
+              Dibuat {formatDate(data.createdAt)}
+            </span>
           )}
         </div>
 
@@ -152,19 +157,25 @@ function ClassDetailContent() {
         </div>
       </div>
 
-      {/* Navigasi Tab Modul */}
-      <div className="flex gap-2 overflow-x-auto border-b border-slate-200">
+      {/* Navigasi Tab Modul dengan garis bawah layoutId */}
+      <div
+        role="tablist"
+        aria-label="Tab detail kelas"
+        className="flex gap-1 overflow-x-auto border-b border-slate-200"
+      >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key;
           return (
             <button
               key={tab.key}
               type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+              className={`relative flex items-center gap-2 px-4 py-2.5 text-sm font-semibold transition ${
                 isActive
-                  ? 'border-[#0f3d33] text-[#0f3d33]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'text-[#0f3d33]'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <span>{tab.label}</span>
@@ -179,177 +190,193 @@ function ClassDetailContent() {
                   {tab.count}
                 </span>
               )}
+              {isActive && (
+                <motion.span
+                  layoutId="class-detail-tab"
+                  className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#0f3d33]"
+                  transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                />
+              )}
             </button>
           );
         })}
       </div>
 
-      {/* Konten Tab: Ringkasan */}
-      {activeTab === 'overview' && (
-        <div className="grid gap-4 md:grid-cols-3">
-          <div className="panel flex flex-col justify-between gap-4">
-            <div>
-              <h2>Peserta ({enrollments.length})</h2>
-              {enrollments.length === 0 ? (
-                <p className="muted small">Belum ada mahasiswa terdaftar.</p>
-              ) : (
-                <ul className="space-y-1.5 text-sm text-slate-700">
-                  {enrollments.slice(0, 5).map((e) => (
-                    <li key={e.id}>{e.student.name}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveTab('students')}
-              className="link-btn text-left"
-            >
-              Lihat semua peserta &rarr;
-            </button>
-          </div>
-
-          <div className="panel flex flex-col justify-between gap-4">
-            <div>
-              <h2>Materi ({materials.length})</h2>
-              {materials.length === 0 ? (
-                <p className="muted small">Belum ada materi diunggah.</p>
-              ) : (
-                <ul className="space-y-1.5 text-sm text-slate-700">
-                  {materials.slice(0, 5).map((m) => (
-                    <li key={m.id}>{m.title}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveTab('materials')}
-              className="link-btn text-left"
-            >
-              Lihat semua materi &rarr;
-            </button>
-          </div>
-
-          <div className="panel flex flex-col justify-between gap-4">
-            <div>
-              <h2>Tugas ({assignments.length})</h2>
-              {assignments.length === 0 ? (
-                <p className="muted small">Belum ada tugas dibuat.</p>
-              ) : (
-                <ul className="space-y-1.5 text-sm text-slate-700">
-                  {assignments.slice(0, 5).map((a) => (
-                    <li key={a.id}>{a.title}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveTab('assignments')}
-              className="link-btn text-left"
-            >
-              Lihat semua tugas &rarr;
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Konten Tab: Peserta */}
-      {activeTab === 'students' && (
-        <EnrollmentManager
-          key={data.id}
-          classId={data.id}
-          lecturerId={data.lecturer.id}
-          onEnrollmentChanged={refreshClassDetail}
-        />
-      )}
-
-      {/* Konten Tab: Materi */}
-      {activeTab === 'materials' && (
-        <div className="panel space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2>Materi Pembelajaran</h2>
-            {canManageClass && (
-              <Link
-                href={`/materials?classId=${data.id}`}
-                className="btn btn-primary"
-              >
-                + Upload / Kelola Materi
-              </Link>
-            )}
-          </div>
-
-          {materials.length === 0 ? (
-            <p className="empty">
-              Belum ada materi yang diunggah untuk kelas ini.
-            </p>
-          ) : (
-            <ul className="divide-y divide-slate-200">
-              {materials.map((m) => (
-                <li
-                  key={m.id}
-                  className="flex items-center justify-between gap-3 py-3 text-sm"
+      {/* Konten Tab dengan AnimatePresence */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
+        >
+          {activeTab === 'overview' && (
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="panel flex flex-col justify-between gap-4">
+                <div>
+                  <h2>Peserta ({enrollments.length})</h2>
+                  {enrollments.length === 0 ? (
+                    <p className="muted small">Belum ada mahasiswa terdaftar.</p>
+                  ) : (
+                    <ul className="space-y-1.5 text-sm text-slate-700">
+                      {enrollments.slice(0, 5).map((e) => (
+                        <li key={e.id}>{e.student.name}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('students')}
+                  className="link-btn text-left"
                 >
+                  Lihat semua peserta &rarr;
+                </button>
+              </div>
+
+              <div className="panel flex flex-col justify-between gap-4">
+                <div>
+                  <h2>Materi ({materials.length})</h2>
+                  {materials.length === 0 ? (
+                    <p className="muted small">Belum ada materi diunggah.</p>
+                  ) : (
+                    <ul className="space-y-1.5 text-sm text-slate-700">
+                      {materials.slice(0, 5).map((m) => (
+                        <li key={m.id}>{m.title}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('materials')}
+                  className="link-btn text-left"
+                >
+                  Lihat semua materi &rarr;
+                </button>
+              </div>
+
+              <div className="panel flex flex-col justify-between gap-4">
+                <div>
+                  <h2>Tugas ({assignments.length})</h2>
+                  {assignments.length === 0 ? (
+                    <p className="muted small">Belum ada tugas dibuat.</p>
+                  ) : (
+                    <ul className="space-y-1.5 text-sm text-slate-700">
+                      {assignments.slice(0, 5).map((a) => (
+                        <li key={a.id}>{a.title}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('assignments')}
+                  className="link-btn text-left"
+                >
+                  Lihat semua tugas &rarr;
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'students' && (
+            <EnrollmentManager
+              key={data.id}
+              classId={data.id}
+              lecturerId={data.lecturer.id}
+              onEnrollmentChanged={refreshClassDetail}
+            />
+          )}
+
+          {activeTab === 'materials' && (
+            <div className="panel space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2>Materi Pembelajaran</h2>
+                {canManageClass && (
                   <Link
-                    href={`/materials/${m.id}`}
-                    className="font-semibold text-slate-900 hover:text-[#0f3d33] hover:underline"
+                    href={`/materials?classId=${data.id}`}
+                    className="btn btn-primary"
                   >
-                    {m.title}
+                    <Plus size={15} aria-hidden="true" />
+                    <span>Upload / Kelola Materi</span>
                   </Link>
-                  <a
-                    href={`/api/materials/${m.id}/download`}
-                    className="text-xs font-semibold text-[#0f3d33] hover:underline"
-                  >
-                    Unduh Materi
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+                )}
+              </div>
 
-      {/* Konten Tab: Tugas */}
-      {activeTab === 'assignments' && (
-        <div className="panel space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2>Daftar Tugas</h2>
-            <Link href="/grades" className="btn">
-              Buka Penilaian
-            </Link>
-          </div>
-
-          {assignments.length === 0 ? (
-            <p className="empty">
-              Belum ada tugas yang dibuat untuk kelas ini.
-            </p>
-          ) : (
-            <ul className="divide-y divide-slate-200">
-              {assignments.map((a) => (
-                <li
-                  key={a.id}
-                  className="flex items-center justify-between gap-3 py-3 text-sm"
-                >
-                  <span className="font-semibold text-slate-900">
-                    {a.title}
-                  </span>
-                  <span className="muted small">
-                    Tenggat: {formatDateTime(a.deadline)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+              {materials.length === 0 ? (
+                <p className="empty">
+                  Belum ada materi yang diunggah untuk kelas ini.
+                </p>
+              ) : (
+                <ul className="divide-y divide-slate-200">
+                  {materials.map((m) => (
+                    <li
+                      key={m.id}
+                      className="flex items-center justify-between gap-3 py-3 text-sm"
+                    >
+                      <Link
+                        href={`/materials/${m.id}`}
+                        className="font-semibold text-slate-900 hover:text-[#0f3d33] hover:underline"
+                      >
+                        {m.title}
+                      </Link>
+                      <a
+                        href={`/api/materials/${m.id}/download`}
+                        className="btn shrink-0"
+                      >
+                        <Download size={14} aria-hidden="true" />
+                        <span>Unduh</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
-        </div>
-      )}
+
+          {activeTab === 'assignments' && (
+            <div className="panel space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2>Daftar Tugas</h2>
+                <Link href="/grades" className="btn">
+                  Buka Penilaian
+                </Link>
+              </div>
+
+              {assignments.length === 0 ? (
+                <p className="empty">
+                  Belum ada tugas yang dibuat untuk kelas ini.
+                </p>
+              ) : (
+                <ul className="divide-y divide-slate-200">
+                  {assignments.map((a) => (
+                    <li
+                      key={a.id}
+                      className="flex items-center justify-between gap-3 py-3 text-sm"
+                    >
+                      <span className="font-semibold text-slate-900">
+                        {a.title}
+                      </span>
+                      <span className="muted small">
+                        Tenggat: {formatDateTime(a.deadline)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }
 
 export default function ClassDetailPage() {
   return (
-    <Suspense fallback={<p className="muted">Memuat detail kelas...</p>}>
+    <Suspense fallback={<DetailSkeleton />}>
       <ClassDetailContent />
     </Suspense>
   );

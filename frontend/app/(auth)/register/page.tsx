@@ -1,8 +1,10 @@
 'use client';
 
+import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
+import { toast } from 'sonner';
 import { BrandLogo } from '@/components/BrandLogo';
 import { errorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
@@ -30,6 +32,7 @@ export default function RegisterPage() {
         identityNumber: form.identityNumber || undefined,
         password: form.password,
       });
+      toast.success('Akun berhasil dibuat. Silakan masuk.');
       router.replace('/login?registered=1');
     } catch (err) {
       setError(errorMessage(err));
@@ -38,7 +41,12 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="auth-card">
+    <motion.div
+      className="auth-card"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: 'easeOut' }}
+    >
       <BrandLogo variant="full" surface="light" className="auth-brand" />
       <h2>Buat akun mahasiswa</h2>
       <p className="muted">Akun dosen dibuat oleh administrator.</p>
@@ -79,6 +87,6 @@ export default function RegisterPage() {
       <p className="muted small">
         Sudah punya akun? <Link href="/login">Masuk</Link>
       </p>
-    </div>
+    </motion.div>
   );
 }

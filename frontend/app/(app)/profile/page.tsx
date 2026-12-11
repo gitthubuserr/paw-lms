@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '@/components/AuthProvider';
 import { ROLE_LABEL } from '@/lib/types';
 import { errorMessage } from '@/services/api';
@@ -10,6 +11,7 @@ export default function ProfilePage() {
   const { user, setUser } = useAuth();
   const [name, setName] = useState(user?.name ?? '');
   const [profileMsg, setProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -20,11 +22,17 @@ export default function ProfilePage() {
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
     setProfileMsg(null);
+    setSavingProfile(true);
     try {
       setUser(await usersService.updateProfile(name));
       setProfileMsg({ ok: true, text: 'Profil diperbarui' });
+      toast.success('Profil berhasil diperbarui.');
     } catch (err) {
-      setProfileMsg({ ok: false, text: errorMessage(err) });
+      const msg = errorMessage(err);
+      setProfileMsg({ ok: false, text: msg });
+      toast.error(msg);
+    } finally {
+      setSavingProfile(false);
     }
   }
 
@@ -40,8 +48,11 @@ export default function ProfilePage() {
       await usersService.changePassword(pw.current, pw.next);
       setPw({ current: '', next: '', confirm: '' });
       setPwMsg({ ok: true, text: 'Kata sandi berhasil diubah' });
+      toast.success('Kata sandi berhasil diubah.');
     } catch (err) {
-      setPwMsg({ ok: false, text: errorMessage(err) });
+      const msg = errorMessage(err);
+      setPwMsg({ ok: false, text: msg });
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -67,7 +78,9 @@ export default function ProfilePage() {
               <span>Nama lengkap</span>
               <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={100} />
             </label>
-            <button className="btn btn-primary" type="submit">Simpan nama</button>
+            <button className="btn btn-primary" type="submit" disabled={savingProfile}>
+              {savingProfile ? 'Menyimpan...' : 'Simpan nama'}
+            </button>
           </form>
         </section>
 

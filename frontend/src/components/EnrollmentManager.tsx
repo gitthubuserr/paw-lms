@@ -1,7 +1,11 @@
 'use client';
 
+import { UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '@/components/AuthProvider';
+import { ConfirmModal } from '@/components/ConfirmModal';
+import { TableSkeleton } from '@/components/Skeleton';
 import { errorMessage, request } from '@/services/api';
 
 interface Student {
@@ -42,6 +46,8 @@ export default function EnrollmentManager({
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [removingStudent, setRemovingStudent] = useState<Student | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [message, setMessage] = useState<{
     type: 'success' | 'error';
@@ -107,37 +113,46 @@ export default function EnrollmentManager({
         },
       });
 
-      setMessage({
-        type: 'success',
-        text: 'Mahasiswa berhasil ditambahkan ke kelas.',
-      });
+      const okText = 'Mahasiswa berhasil ditambahkan ke kelas.';
+      setMessage({ type: 'success', text: okText });
+      toast.success(okText);
       setReloadTick((n) => n + 1);
       onEnrollmentChanged?.();
     } catch (err: unknown) {
-      setMessage({ type: 'error', text: errorMessage(err) });
+      const msg = errorMessage(err);
+      setMessage({ type: 'error', text: msg });
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleRemoveStudent = async (studentId: number, studentName: string) => {
-    if (!canManage) return;
-    if (!window.confirm(`Hapus ${studentName} dari kelas ini?`)) return;
+  const confirmRemoveStudent = async () => {
+    if (!canManage || !removingStudent) return;
 
+    setRemoving(true);
     setMessage(null);
     try {
-      await request(`/enrollments/class/${classId}/student/${studentId}`, {
-        method: 'DELETE',
-      });
+      await request(
+        `/enrollments/class/${classId}/student/${removingStudent.id}`,
+        {
+          method: 'DELETE',
+        },
+      );
 
-      setMessage({
-        type: 'success',
-        text: `${studentName} berhasil dihapus dari kelas.`,
-      });
+      const okText = `${removingStudent.name} berhasil dihapus dari kelas.`;
+      setMessage({ type: 'success', text: okText });
+      toast.success(okText);
+      setRemovingStudent(null);
       setReloadTick((n) => n + 1);
       onEnrollmentChanged?.();
     } catch (err: unknown) {
-      setMessage({ type: 'error', text: errorMessage(err) });
+      const msg = errorMessage(err);
+      setMessage({ type: 'error', text: msg });
+      toast.error(msg);
+      setRemovingStudent(null);
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -196,13 +211,14 @@ export default function EnrollmentManager({
             disabled={availableStudents.length === 0 || submitting}
             className="btn btn-primary whitespace-nowrap"
           >
-            {submitting ? 'Menambahkan...' : '+ Tambah Peserta'}
+            <UserPlus size={15} aria-hidden="true" />
+            <span>{submitting ? 'Menambahkan...' : 'Tambah Peserta'}</span>
           </button>
         </form>
       )}
 
       {loading ? (
-        <p className="text-sm text-slate-500">Memuat daftar peserta...</p>
+        <TableSkeleton rows={4} cols={canManage ? 5 : 4} />
       ) : participants.length === 0 ? (
         <p className="rounded-lg border border-slate-200 bg-slate-50 py-6 text-center text-sm text-slate-500">
           Belum ada mahasiswa yang terdaftar di kelas ini.
@@ -236,12 +252,7 @@ export default function EnrollmentManager({
                     <td className="right">
                       <button
                         type="button"
-                        onClick={() =>
-                          handleRemoveStudent(
-                            item.student.id,
-                            item.student.name,
-                          )
-                        }
+                        onClick={() => setRemovingStudent(item.student)}
                         className="link-btn danger"
                       >
                         Hapus
@@ -254,6 +265,22 @@ export default function EnrollmentManager({
           </table>
         </div>
       )}
+
+      <ConfirmModal
+        open={removingStudent !== null}
+        variant="danger"
+        title="Keluarkan mahasiswa dari kelas?"
+        description={
+          <>
+            Apakah Anda yakin ingin menghapus{' '}
+            <strong>{removingStudent?.name}</strong> dari kelas ini?
+          </>
+        }
+        confirmLabel="Ya, Keluarkan"
+        loading={removing}
+        onCancel={() => setRemovingStudent(null)}
+        onConfirm={confirmRemoveStudent}
+      />
     </div>
   );
 }

@@ -1,9 +1,26 @@
 'use client';
 
+import {
+  Download,
+  ExternalLink,
+  FileArchive,
+  FileSpreadsheet,
+  FileText,
+  Image as ImageIcon,
+  Music,
+  Plus,
+  UploadCloud,
+  Video,
+  X,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '@/components/AuthProvider';
+import { ConfirmModal } from '@/components/ConfirmModal';
+import { CardGridSkeleton } from '@/components/Skeleton';
 import { errorMessage, request } from '@/services/api';
 
 interface ClassOption {
@@ -48,10 +65,49 @@ interface MaterialItem {
   };
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function MaterialFileIcon({
+  fileUrlOrName,
+  size = 16,
+}: {
+  fileUrlOrName: string;
+  size?: number;
+}) {
+  if (
+    fileUrlOrName.startsWith('http://') ||
+    fileUrlOrName.startsWith('https://')
+  ) {
+    return <ExternalLink size={size} aria-hidden="true" />;
+  }
+  const ext = fileUrlOrName.split('.').pop()?.toLowerCase() ?? '';
+  if (['xls', 'xlsx', 'csv'].includes(ext)) {
+    return <FileSpreadsheet size={size} aria-hidden="true" />;
+  }
+  if (['zip', 'rar'].includes(ext)) {
+    return <FileArchive size={size} aria-hidden="true" />;
+  }
+  if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+    return <ImageIcon size={size} aria-hidden="true" />;
+  }
+  if (ext === 'mp4') {
+    return <Video size={size} aria-hidden="true" />;
+  }
+  if (ext === 'mp3') {
+    return <Music size={size} aria-hidden="true" />;
+  }
+  return <FileText size={size} aria-hidden="true" />;
+}
+
 function MaterialsContent() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const queryClassId = searchParams.get('classId') || 'ALL';
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [materials, setMaterials] = useState<MaterialItem[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
@@ -70,8 +126,14 @@ function MaterialsContent() {
   const [title, setTitle] = useState('');
   const [uploadMode, setUploadMode] = useState<'FILE' | 'LINK'>('FILE');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [externalUrl, setExternalUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Confirm modal hapus
+  const [deletingMaterial, setDeletingMaterial] =
+    useState<MaterialItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [reloadTick, setReloadTick] = useState(0);
   const fetchData = () => setReloadTick((n) => n + 1);
@@ -153,6 +215,7 @@ function MaterialsContent() {
     setTitle('');
     setUploadMode('FILE');
     setSelectedFile(null);
+    setIsDragging(false);
     setExternalUrl('');
     setError('');
     setIsFormOpen(true);
@@ -174,6 +237,7 @@ function MaterialsContent() {
       setExternalUrl('');
     }
     setSelectedFile(null);
+    setIsDragging(false);
     setError('');
     setIsFormOpen(true);
   };
@@ -207,19 +271,28 @@ function MaterialsContent() {
         formData.append('fileUrl', externalUrl.trim());
       }
 
-      if (editingId) {
-        await request(`/materials/${editingId}`, {
-          method: 'PATCH',
-          body: formData,
-        });
-      } else {
-        await request('/materials', {
-          method: 'POST',
-          body: formData,
-        });
-      }
+      const promise = editingId
+        ? request(`/materials/${editingId}`, {
+            method: 'PATCH',
+            body: formData,
+          })
+        : request('/materials', {
+            method: 'POST',
+            body: formData,
+          });
+
+      toast.promise(promise, {
+        loading: editingId ? 'Memperbarui materi...' : 'Mengunggah materi...',
+        success: editingId
+          ? 'Materi berhasil diperbarui.'
+          : 'Materi berhasil diunggah.',
+        error: (err) => errorMessage(err),
+      });
+
+      await promise;
 
       setIsFormOpen(false);
+      setSelectedFile(null);
       fetchData();
     } catch (err: unknown) {
       setError(errorMessage(err));
@@ -228,19 +301,23 @@ function MaterialsContent() {
     }
   };
 
-  const handleDelete = async (item: MaterialItem) => {
-    if (!canManageMaterial(item)) return;
-    const confirmed = window.confirm(
-      `Yakin ingin menghapus materi "${item.title}" dari kelas ${item.class.name}?`,
-    );
-    if (!confirmed) return;
+  const confirmDelete = async () => {
+    if (!deletingMaterial) return;
 
+    setDeleting(true);
     setError('');
     try {
-      await request(`/materials/${item.id}`, { method: 'DELETE' });
+      await request(`/materials/${deletingMaterial.id}`, { method: 'DELETE' });
+      toast.success(`Materi "${deletingMaterial.title}" berhasil dihapus.`);
+      setDeletingMaterial(null);
       fetchData();
     } catch (err: unknown) {
-      setError(errorMessage(err));
+      const msg = errorMessage(err);
+      setError(msg);
+      toast.error(msg);
+      setDeletingMaterial(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -288,7 +365,8 @@ function MaterialsContent() {
             onClick={openCreateForm}
             className="btn btn-primary"
           >
-            + Upload Materi
+            <Plus size={16} aria-hidden="true" />
+            <span>Upload Materi</span>
           </button>
         )}
       </div>
@@ -299,105 +377,200 @@ function MaterialsContent() {
         </div>
       )}
 
-      {isFormOpen && canCreate && (
-        <form onSubmit={handleSubmit} className="panel space-y-4">
-          <h2>{editingId ? 'Edit Materi Pembelajaran' : 'Upload Materi Baru'}</h2>
+      {/* Form Upload / Edit Materi dengan AnimatePresence */}
+      <AnimatePresence initial={false}>
+        {isFormOpen && canCreate && (
+          <motion.form
+            onSubmit={handleSubmit}
+            className="panel space-y-4 overflow-hidden"
+            initial={{ opacity: 0, height: 0, y: -8 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+          >
+            <h2>
+              {editingId ? 'Edit Materi Pembelajaran' : 'Upload Materi Baru'}
+            </h2>
 
-          <div className="field-row">
-            <label className="field">
-              <span>Kelas Mata Kuliah *</span>
-              <select
-                required
-                value={classId}
-                onChange={(e) =>
-                  setClassId(e.target.value ? Number(e.target.value) : '')
-                }
-              >
-                <option value="">-- Pilih Kelas --</option>
-                {manageableClasses.map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    {cls.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="field-row">
+              <label className="field">
+                <span>Kelas Mata Kuliah *</span>
+                <select
+                  required
+                  value={classId}
+                  onChange={(e) =>
+                    setClassId(e.target.value ? Number(e.target.value) : '')
+                  }
+                >
+                  <option value="">-- Pilih Kelas --</option>
+                  {manageableClasses.map((cls) => (
+                    <option key={cls.id} value={cls.id}>
+                      {cls.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-            <label className="field">
-              <span>Judul Materi *</span>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Contoh: Pertemuan 1 - Pengenalan REST API"
-              />
-            </label>
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-slate-700">
-                Sumber Materi:
-              </span>
-              <button
-                type="button"
-                onClick={() => setUploadMode('FILE')}
-                className={uploadMode === 'FILE' ? 'btn btn-primary' : 'btn'}
-              >
-                Upload File (PDF / PPT / DOCX)
-              </button>
-              <button
-                type="button"
-                onClick={() => setUploadMode('LINK')}
-                className={uploadMode === 'LINK' ? 'btn btn-primary' : 'btn'}
-              >
-                Tautan URL / Google Drive
-              </button>
+              <label className="field">
+                <span>Judul Materi *</span>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Contoh: Pertemuan 1 - Pengenalan REST API"
+                />
+              </label>
             </div>
 
-            {uploadMode === 'FILE' ? (
-              <div className="space-y-1">
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv,.zip,.rar,.png,.jpg,.jpeg,.webp,.mp4,.mp3"
-                  onChange={(e) =>
-                    setSelectedFile(e.target.files?.[0] || null)
-                  }
-                />
-                <p className="muted small">
-                  {editingId
-                    ? 'Kosongkan jika tidak ingin mengganti file yang sudah ada (maks. 25 MB).'
-                    : 'Mendukung PDF, Office, teks/CSV, arsip ZIP/RAR, gambar, atau media MP3/MP4 (maks. 25 MB).'}
-                </p>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-slate-700">
+                  Sumber Materi:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setUploadMode('FILE')}
+                  className={uploadMode === 'FILE' ? 'btn btn-primary' : 'btn'}
+                >
+                  <UploadCloud size={15} aria-hidden="true" />
+                  <span>Upload File</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUploadMode('LINK')}
+                  className={uploadMode === 'LINK' ? 'btn btn-primary' : 'btn'}
+                >
+                  <ExternalLink size={15} aria-hidden="true" />
+                  <span>Tautan URL / Google Drive</span>
+                </button>
               </div>
-            ) : (
-              <input
-                type="url"
-                value={externalUrl}
-                onChange={(e) => setExternalUrl(e.target.value)}
-                placeholder="https://drive.google.com/file/d/..."
-              />
-            )}
-          </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setIsFormOpen(false)}
-              className="btn"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="btn btn-primary"
-            >
-              {submitting ? 'Mengunggah...' : 'Simpan Materi'}
-            </button>
-          </div>
-        </form>
-      )}
+              {uploadMode === 'FILE' ? (
+                <div className="space-y-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="hidden"
+                    accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv,.zip,.rar,.png,.jpg,.jpeg,.webp,.mp4,.mp3"
+                    onChange={(e) =>
+                      setSelectedFile(e.target.files?.[0] || null)
+                    }
+                  />
+
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => fileInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    onDragEnter={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={(e) => {
+                      e.preventDefault();
+                      setIsDragging(false);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDragging(false);
+                      const dropped = e.dataTransfer.files?.[0];
+                      if (dropped) setSelectedFile(dropped);
+                    }}
+                    className={
+                      isDragging ? 'dropzone dropzone-active' : 'dropzone'
+                    }
+                  >
+                    {selectedFile ? (
+                      <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-white px-3.5 py-2.5 text-left">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e6f4ec] text-[#0f3d33]">
+                            <MaterialFileIcon
+                              fileUrlOrName={selectedFile.name}
+                              size={18}
+                            />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                              {selectedFile.name}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {formatFileSize(selectedFile.size)}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Hapus pilihan file"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedFile(null);
+                            if (fileInputRef.current) {
+                              fileInputRef.current.value = '';
+                            }
+                          }}
+                          className="rounded-md p-1.5 text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center gap-1.5">
+                        <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#e6f4ec] text-[#0f3d33]">
+                          <UploadCloud size={20} aria-hidden="true" />
+                        </span>
+                        <p className="text-sm font-semibold text-slate-800">
+                          {isDragging
+                            ? 'Lepaskan file di sini'
+                            : 'Seret & lepas file di sini, atau klik untuk memilih'}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {editingId
+                            ? 'Kosongkan jika tidak ingin mengganti file yang sudah ada (maks. 25 MB).'
+                            : 'PDF, DOCX, PPTX, XLSX, CSV, ZIP/RAR, gambar, atau MP3/MP4 (maks. 25 MB).'}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <input
+                  type="url"
+                  value={externalUrl}
+                  onChange={(e) => setExternalUrl(e.target.value)}
+                  placeholder="https://drive.google.com/file/d/..."
+                />
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsFormOpen(false)}
+                className="btn"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn btn-primary"
+              >
+                {submitting ? 'Mengunggah...' : 'Simpan Materi'}
+              </button>
+            </div>
+          </motion.form>
+        )}
+      </AnimatePresence>
 
       {/* Filter Kelas & Search */}
       <div className="panel flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -425,14 +598,14 @@ function MaterialsContent() {
 
       {/* Daftar Materi */}
       {loading ? (
-        <p className="muted">Memuat daftar materi...</p>
+        <CardGridSkeleton count={4} cols={2} />
       ) : filteredMaterials.length === 0 ? (
         <div className="panel empty">
           Belum ada materi pembelajaran yang tersedia.
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {filteredMaterials.map((item) => {
+          {filteredMaterials.map((item, idx) => {
             const directOpenUrl = item.fileUrl.startsWith('/uploads/')
               ? `/api/materials/${item.id}/download?inline=1`
               : /^https?:\/\//i.test(item.fileUrl)
@@ -440,11 +613,17 @@ function MaterialsContent() {
                 : '#';
 
             return (
-              <div
+              <motion.div
                 key={item.id}
-                className="panel flex flex-col justify-between gap-4"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.2,
+                  delay: Math.min(idx * 0.04, 0.2),
+                }}
+                className="panel flex flex-col justify-between gap-4 hover:-translate-y-0.5 hover:border-[#0f3d33]/35 hover:shadow-sm"
               >
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <Link
                       href={`/classes/${item.class.id}`}
@@ -452,15 +631,23 @@ function MaterialsContent() {
                     >
                       {item.class.name}
                     </Link>
-                    <span className="badge">{getFileBadge(item.fileUrl)}</span>
+                    <span className="badge inline-flex items-center gap-1.5">
+                      <MaterialFileIcon fileUrlOrName={item.fileUrl} size={13} />
+                      <span>{getFileBadge(item.fileUrl)}</span>
+                    </span>
                   </div>
 
-                  <Link
-                    href={`/materials/${item.id}`}
-                    className="block text-lg font-bold text-slate-900 hover:text-[#0f3d33] hover:underline"
-                  >
-                    {item.title}
-                  </Link>
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#e6f4ec] text-[#0f3d33]">
+                      <MaterialFileIcon fileUrlOrName={item.fileUrl} size={16} />
+                    </span>
+                    <Link
+                      href={`/materials/${item.id}`}
+                      className="block text-lg font-bold leading-snug text-slate-900 hover:text-[#0f3d33] hover:underline"
+                    >
+                      {item.title}
+                    </Link>
+                  </div>
 
                   <div className="space-y-0.5 text-xs text-slate-500">
                     <p>Dosen: {item.class.lecturer?.name}</p>
@@ -474,7 +661,8 @@ function MaterialsContent() {
                       href={`/api/materials/${item.id}/download`}
                       className="btn btn-primary"
                     >
-                      Unduh
+                      <Download size={14} aria-hidden="true" />
+                      <span>Unduh</span>
                     </a>
                     <a
                       href={directOpenUrl}
@@ -482,7 +670,8 @@ function MaterialsContent() {
                       rel="noopener noreferrer"
                       className="btn"
                     >
-                      Buka
+                      <ExternalLink size={14} aria-hidden="true" />
+                      <span>Buka</span>
                     </a>
                   </div>
 
@@ -497,7 +686,7 @@ function MaterialsContent() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDelete(item)}
+                        onClick={() => setDeletingMaterial(item)}
                         className="link-btn danger"
                       >
                         Hapus
@@ -505,18 +694,35 @@ function MaterialsContent() {
                     </div>
                   )}
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>
       )}
+
+      <ConfirmModal
+        open={deletingMaterial !== null}
+        variant="danger"
+        title="Hapus materi pembelajaran?"
+        description={
+          <>
+            Yakin ingin menghapus materi{' '}
+            <strong>{deletingMaterial?.title}</strong> dari kelas{' '}
+            <strong>{deletingMaterial?.class.name}</strong>?
+          </>
+        }
+        confirmLabel="Ya, Hapus Materi"
+        loading={deleting}
+        onCancel={() => setDeletingMaterial(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }
 
 export default function MaterialsPage() {
   return (
-    <Suspense fallback={<p className="muted">Memuat halaman materi...</p>}>
+    <Suspense fallback={<CardGridSkeleton count={4} cols={2} />}>
       <MaterialsContent />
     </Suspense>
   );

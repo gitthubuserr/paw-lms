@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '@/components/AuthProvider';
-import { Modal } from '@/components/Modal';
+import { ConfirmModal } from '@/components/ConfirmModal';
+import { TableSkeleton } from '@/components/Skeleton';
 import { UserFormModal } from '@/components/UserFormModal';
 import { PageMeta, ROLE_LABEL, Role, User } from '@/lib/types';
 import { errorMessage } from '@/services/api';
@@ -83,10 +85,14 @@ export default function UsersPage() {
     setBusy(true);
     try {
       await usersService.update(u.id, { isActive: !u.isActive });
-      setFlash(u.isActive ? `${u.name} dinonaktifkan` : `${u.name} diaktifkan`);
-      await load();
+      const msg = u.isActive ? `${u.name} dinonaktifkan` : `${u.name} diaktifkan`;
+      setFlash(msg);
+      toast.success(msg);
+      load();
     } catch (e) {
-      setError(errorMessage(e));
+      const msg = errorMessage(e);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -97,13 +103,17 @@ export default function UsersPage() {
     setBusy(true);
     try {
       await usersService.remove(deleting.id);
-      setFlash(`${deleting.name} dihapus`);
+      const msg = `${deleting.name} dihapus`;
+      setFlash(msg);
+      toast.success(msg);
       setDeleting(null);
       // Jika yang dihapus item terakhir di halaman ini, mundur satu halaman.
       if (items.length === 1 && page > 1) setPage(page - 1);
-      else await load();
+      else load();
     } catch (e) {
-      setError(errorMessage(e));
+      const msg = errorMessage(e);
+      setError(msg);
+      toast.error(msg);
       setDeleting(null);
     } finally {
       setBusy(false);
@@ -143,26 +153,25 @@ export default function UsersPage() {
         </select>
       </div>
 
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Nama</th>
-              <th>NIM / NIP</th>
-              <th>Peran</th>
-              <th>Status</th>
-              <th className="right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && (
-              <tr><td colSpan={5} className="empty">Memuat data...</td></tr>
-            )}
-            {!loading && items.length === 0 && (
-              <tr><td colSpan={5} className="empty">Tidak ada pengguna yang cocok. Ubah kata kunci atau filter.</td></tr>
-            )}
-            {!loading &&
-              items.map((u) => (
+      {loading ? (
+        <TableSkeleton rows={6} cols={5} />
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nama</th>
+                <th>NIM / NIP</th>
+                <th>Peran</th>
+                <th>Status</th>
+                <th className="right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.length === 0 && (
+                <tr><td colSpan={5} className="empty">Tidak ada pengguna yang cocok. Ubah kata kunci atau filter.</td></tr>
+              )}
+              {items.map((u) => (
                 <tr key={u.id}>
                   <td>
                     <div className="cell-main">{u.name}</div>
@@ -182,9 +191,10 @@ export default function UsersPage() {
                   </td>
                 </tr>
               ))}
-          </tbody>
-        </table>
-      </div>
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {meta && meta.total > 0 && (
         <div className="pager">
@@ -205,20 +215,27 @@ export default function UsersPage() {
         onClose={() => setFormOpen(false)}
         onSaved={(message) => {
           setFlash(message);
+          toast.success(message);
           load();
         }}
       />
 
-      <Modal open={deleting !== null} title="Hapus pengguna?" onClose={() => setDeleting(null)}>
-        <p>
-          Akun <strong>{deleting?.name}</strong> akan dihapus permanen. Jika pengguna sudah punya kelas atau tugas, penghapusan ditolak dan Anda
-          dapat menonaktifkan akunnya.
-        </p>
-        <div className="modal-actions">
-          <button className="btn" onClick={() => setDeleting(null)}>Batal</button>
-          <button className="btn btn-danger" disabled={busy} onClick={confirmDelete}>Hapus</button>
-        </div>
-      </Modal>
+      <ConfirmModal
+        open={deleting !== null}
+        variant="danger"
+        title="Hapus pengguna?"
+        description={
+          <>
+            Akun <strong>{deleting?.name}</strong> akan dihapus permanen. Jika
+            pengguna sudah punya kelas atau tugas, penghapusan ditolak dan Anda
+            dapat menonaktifkan akunnya.
+          </>
+        }
+        confirmLabel="Hapus"
+        loading={busy}
+        onCancel={() => setDeleting(null)}
+        onConfirm={confirmDelete}
+      />
     </>
   );
 }

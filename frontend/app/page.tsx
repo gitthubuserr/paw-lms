@@ -20,7 +20,7 @@ export default function HomePage() {
   return (
     <div className="splash" role="status" aria-live="polite">
       <div className="splash-inner">
-        <BrandLogo variant="mark" surface="light" />
+        <BrandLogo variant="mark" surface="light" className="splash-logo-pulse" />
         <span>Mengarahkan ke beranda Anda...</span>
       </div>
     </div>

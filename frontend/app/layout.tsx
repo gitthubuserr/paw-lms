@@ -8,6 +8,7 @@ import {
 } from 'next/font/google';
 import { AuthProvider } from '@/components/AuthProvider';
 import { BrandLogo } from '@/components/BrandLogo';
+import { UiProviders } from '@/components/UiProviders';
 import { APP_NAME } from '@/lib/config';
 import './globals.css';
 
@@ -50,18 +51,20 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} ${display.variable} ${body.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Suspense
-          fallback={
-            <div className="splash" role="status" aria-live="polite">
-              <div className="splash-inner">
-                <BrandLogo variant="mark" surface="light" />
-                <span>Memeriksa autentikasi...</span>
+        <UiProviders>
+          <Suspense
+            fallback={
+              <div className="splash" role="status" aria-live="polite">
+                <div className="splash-inner">
+                  <BrandLogo variant="mark" surface="light" className="splash-logo-pulse" />
+                  <span>Memeriksa autentikasi...</span>
+                </div>
               </div>
-            </div>
-          }
-        >
-          <AuthProvider>{children}</AuthProvider>
-        </Suspense>
+            }
+          >
+            <AuthProvider>{children}</AuthProvider>
+          </Suspense>
+        </UiProviders>
       </body>
     </html>
   );

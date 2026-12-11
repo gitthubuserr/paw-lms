@@ -1,8 +1,23 @@
 'use client';
 
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { toast } from 'sonner';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { useAuth } from '@/components/AuthProvider';
+import { ConfirmModal } from '@/components/ConfirmModal';
+import { StatSkeleton, TableSkeleton } from '@/components/Skeleton';
 import { errorMessage, request } from '@/services/api';
 
 type ActiveTab = 'lecturer' | 'student';
@@ -117,73 +132,101 @@ interface StudentGradesResponse {
 
 interface LetterGradeInfo {
   letter: string;
+  bucket: 'A' | 'B' | 'C' | 'D' | 'E';
   label: string;
   badgeClass: string;
+  meterColor: string;
 }
 
 function getLetterGrade(score: number): LetterGradeInfo {
   if (score >= 85) {
     return {
       letter: 'A',
+      bucket: 'A',
       label: 'Sangat Baik',
       badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+      meterColor: '#0f3d33',
     };
   }
   if (score >= 80) {
     return {
       letter: 'A-',
+      bucket: 'A',
       label: 'Sangat Baik',
       badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      meterColor: '#1d7a4f',
     };
   }
   if (score >= 75) {
     return {
       letter: 'B+',
+      bucket: 'B',
       label: 'Baik Sekali',
       badgeClass: 'bg-teal-100 text-teal-800 border-teal-300',
+      meterColor: '#0f766e',
     };
   }
   if (score >= 70) {
     return {
       letter: 'B',
+      bucket: 'B',
       label: 'Baik',
       badgeClass: 'bg-sky-100 text-sky-800 border-sky-300',
+      meterColor: '#0284c7',
     };
   }
   if (score >= 65) {
     return {
       letter: 'B-',
+      bucket: 'B',
       label: 'Cukup Baik',
       badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+      meterColor: '#0369a1',
     };
   }
   if (score >= 60) {
     return {
       letter: 'C+',
+      bucket: 'C',
       label: 'Cukup',
       badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
+      meterColor: '#e3a008',
     };
   }
   if (score >= 55) {
     return {
       letter: 'C',
+      bucket: 'C',
       label: 'Cukup',
       badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      meterColor: '#d97706',
     };
   }
   if (score >= 45) {
     return {
       letter: 'D',
+      bucket: 'D',
       label: 'Kurang',
       badgeClass: 'bg-orange-100 text-orange-800 border-orange-300',
+      meterColor: '#ea580c',
     };
   }
   return {
     letter: 'E',
+    bucket: 'E',
     label: 'Sangat Kurang',
     badgeClass: 'bg-red-100 text-red-800 border-red-300',
+    meterColor: '#b3261e',
   };
 }
+
+const BUCKET_COLORS: Record<'A' | 'B' | 'C' | 'D' | 'E', string> = {
+  A: '#0f3d33',
+  B: '#1d7a4f',
+  C: '#e3a008',
+  D: '#ea580c',
+  E: '#b3261e',
+};
 
 function formatDateTime(dateStr: string): string {
   try {
@@ -243,6 +286,11 @@ export default function GradesPage() {
   const [scoreInput, setScoreInput] = useState('');
   const [feedbackInput, setFeedbackInput] = useState('');
   const [submittingGrade, setSubmittingGrade] = useState(false);
+
+  // Confirm modal hapus nilai
+  const [deletingSubmission, setDeletingSubmission] =
+    useState<AssignmentSubmissionItem | null>(null);
+  const [deletingGrade, setDeletingGrade] = useState(false);
 
   // Mode Mahasiswa / User Report state
   const [selectedStudentId, setSelectedStudentId] = useState<number | ''>('');
@@ -499,11 +547,11 @@ export default function GradesPage() {
         });
       }
 
-      setSuccessMessage(
-        isEditing
-          ? `Nilai untuk ${activeSubmission.student.name} berhasil diperbarui.`
-          : `Nilai untuk ${activeSubmission.student.name} berhasil disimpan.`,
-      );
+      const msg = isEditing
+        ? `Nilai untuk ${activeSubmission.student.name} berhasil diperbarui.`
+        : `Nilai untuk ${activeSubmission.student.name} berhasil disimpan.`;
+      setSuccessMessage(msg);
+      toast.success(msg);
       closeGradeForm();
 
       if (selectedAssignmentId) {
@@ -513,35 +561,34 @@ export default function GradesPage() {
         setStudentRefreshKey((prev) => prev + 1);
       }
     } catch (err: unknown) {
-      setError(errorMessage(err));
+      const msg = errorMessage(err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSubmittingGrade(false);
     }
   };
 
-  const handleDeleteGrade = async (submission: AssignmentSubmissionItem) => {
-    if (!submission.grade || !isStaff) return;
+  const confirmDeleteGrade = async () => {
+    if (!deletingSubmission?.grade || !isStaff) return;
 
-    const confirmed = window.confirm(
-      `Yakin ingin menghapus nilai milik "${submission.student.name}" (Skor: ${submission.grade.score})?`,
-    );
-    if (!confirmed) return;
-
+    setDeletingGrade(true);
     setError('');
     setSuccessMessage('');
 
     try {
-      await request(`/grades/${submission.grade.id}`, {
+      await request(`/grades/${deletingSubmission.grade.id}`, {
         method: 'DELETE',
       });
 
-      if (activeSubmission?.id === submission.id) {
+      if (activeSubmission?.id === deletingSubmission.id) {
         closeGradeForm();
       }
 
-      setSuccessMessage(
-        `Nilai untuk ${submission.student.name} berhasil dihapus.`,
-      );
+      const msg = `Nilai untuk ${deletingSubmission.student.name} berhasil dihapus.`;
+      setSuccessMessage(msg);
+      toast.success(msg);
+      setDeletingSubmission(null);
 
       if (selectedAssignmentId) {
         setAssignmentRefreshKey((prev) => prev + 1);
@@ -550,7 +597,12 @@ export default function GradesPage() {
         setStudentRefreshKey((prev) => prev + 1);
       }
     } catch (err: unknown) {
-      setError(errorMessage(err));
+      const msg = errorMessage(err);
+      setError(msg);
+      toast.error(msg);
+      setDeletingSubmission(null);
+    } finally {
+      setDeletingGrade(false);
     }
   };
 
@@ -558,6 +610,12 @@ export default function GradesPage() {
 
   const parsedPreviewScore =
     scoreInput.trim() !== '' ? Number(scoreInput) : Number.NaN;
+  const clampedMeterPct =
+    !Number.isNaN(parsedPreviewScore) &&
+    parsedPreviewScore >= 0 &&
+    parsedPreviewScore <= 100
+      ? parsedPreviewScore
+      : 0;
   const liveLetterPreview =
     !Number.isNaN(parsedPreviewScore) &&
     parsedPreviewScore >= 0 &&
@@ -580,6 +638,39 @@ export default function GradesPage() {
       );
     },
   );
+
+  // Distribusi huruf mutu A-E untuk BarChart
+  const distributionCounts: Record<'A' | 'B' | 'C' | 'D' | 'E', number> = {
+    A: 0,
+    B: 0,
+    C: 0,
+    D: 0,
+    E: 0,
+  };
+  for (const sub of assignmentGrades?.submissions ?? []) {
+    if (sub.grade) {
+      const bucket = getLetterGrade(sub.grade.score).bucket;
+      distributionCounts[bucket] += 1;
+    }
+  }
+  const distributionData: {
+    grade: 'A' | 'B' | 'C' | 'D' | 'E';
+    count: number;
+    color: string;
+  }[] = (['A', 'B', 'C', 'D', 'E'] as const).map((grade) => ({
+    grade,
+    count: distributionCounts[grade],
+    color: BUCKET_COLORS[grade],
+  }));
+
+  const gradedRatioPct =
+    assignmentGrades && assignmentGrades.summary.totalSubmissions > 0
+      ? Math.round(
+          (assignmentGrades.summary.gradedCount /
+            assignmentGrades.summary.totalSubmissions) *
+            100,
+        )
+      : 0;
 
   const assignmentAverageGrade =
     assignmentGrades && assignmentGrades.summary.averageScore !== null
@@ -660,7 +751,10 @@ export default function GradesPage() {
       )}
 
       {isStaff && initialLoading ? (
-        <p className="muted">Memuat data buku nilai...</p>
+        <div className="space-y-5">
+          <StatSkeleton count={4} />
+          <TableSkeleton rows={5} cols={5} />
+        </div>
       ) : activeTab === 'lecturer' && isStaff ? (
         <div className="space-y-5">
           {/* Panel Filter Kelas & Tugas */}
@@ -725,121 +819,163 @@ export default function GradesPage() {
             </label>
           </section>
 
-          {/* Form Input / Edit Nilai */}
-          {activeSubmission && (
-            <form
-              onSubmit={handleGradeSubmit}
-              className="panel space-y-5 border-2 border-[#0f3d33]"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
-                <div className="space-y-1">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#0f3d33]">
-                    {editingGradeId !== null
-                      ? 'Perbarui Penilaian'
-                      : 'Input Penilaian Baru'}
-                  </span>
-                  <h2>
-                    {activeSubmission.student.name}{' '}
-                    <span className="text-sm font-normal text-slate-500">
-                      ({activeSubmission.student.email})
+          {/* Form Input / Edit Nilai dengan AnimatePresence & Visual Grade Meter */}
+          <AnimatePresence initial={false}>
+            {activeSubmission && (
+              <motion.form
+                key={activeSubmission.id}
+                onSubmit={handleGradeSubmit}
+                initial={{ opacity: 0, height: 0, y: -8 }}
+                animate={{ opacity: 1, height: 'auto', y: 0 }}
+                exit={{ opacity: 0, height: 0, y: -8 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+                className="panel space-y-5 overflow-hidden border-2 border-[#0f3d33]"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+                  <div className="space-y-1">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#0f3d33]">
+                      {editingGradeId !== null
+                        ? 'Perbarui Penilaian'
+                        : 'Input Penilaian Baru'}
                     </span>
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Submission #{activeSubmission.id} · Berkas:{' '}
-                    {isSafeFileHref(activeSubmission.fileUrl) ? (
-                      <a
-                        href={activeSubmission.fileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-mono text-[#0f3d33] underline"
-                      >
-                        {activeSubmission.fileUrl}
-                      </a>
-                    ) : (
-                      <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
-                        {activeSubmission.fileUrl}
-                      </code>
-                    )}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5">
-                  <div className="text-right">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                      Pratinjau Mutu
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      {liveLetterPreview
-                        ? liveLetterPreview.label
-                        : 'Masukkan skor 0–100'}
+                    <h2>
+                      {activeSubmission.student.name}{' '}
+                      <span className="text-sm font-normal text-slate-500">
+                        ({activeSubmission.student.email})
+                      </span>
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Submission #{activeSubmission.id} · Berkas:{' '}
+                      {isSafeFileHref(activeSubmission.fileUrl) ? (
+                        <a
+                          href={activeSubmission.fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-mono text-[#0f3d33] underline"
+                        >
+                          {activeSubmission.fileUrl}
+                        </a>
+                      ) : (
+                        <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
+                          {activeSubmission.fileUrl}
+                        </code>
+                      )}
                     </p>
                   </div>
-                  <span
-                    className={`inline-flex h-10 min-w-11 items-center justify-center rounded-lg border px-2.5 text-base font-extrabold ${
-                      liveLetterPreview
-                        ? liveLetterPreview.badgeClass
-                        : 'border-slate-200 bg-white text-slate-400'
-                    }`}
-                  >
-                    {liveLetterPreview ? liveLetterPreview.letter : '–'}
-                  </span>
+
+                  {/* Pratinjau Huruf Mutu dengan animasi pop */}
+                  <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5">
+                    <div className="text-right">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Pratinjau Mutu
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {liveLetterPreview
+                          ? liveLetterPreview.label
+                          : 'Masukkan skor 0–100'}
+                      </p>
+                    </div>
+                    <motion.span
+                      key={liveLetterPreview?.letter ?? 'none'}
+                      initial={{ scale: 0.75, opacity: 0.5 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{
+                        type: 'spring',
+                        stiffness: 420,
+                        damping: 22,
+                      }}
+                      className={`inline-flex h-10 min-w-11 items-center justify-center rounded-lg border px-2.5 text-base font-extrabold ${
+                        liveLetterPreview
+                          ? liveLetterPreview.badgeClass
+                          : 'border-slate-200 bg-white text-slate-400'
+                      }`}
+                    >
+                      {liveLetterPreview ? liveLetterPreview.letter : '–'}
+                    </motion.span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="grid gap-4 md:grid-cols-3">
-                <label className="field">
-                  <span>Nilai (0 – 100) *</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="0.01"
-                    required
-                    value={scoreInput}
-                    onChange={(e) => setScoreInput(e.target.value)}
-                    placeholder="Contoh: 87.5"
-                  />
-                </label>
+                {/* Visual Grade Meter (0–100) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span className="font-semibold">Visual Grade Meter</span>
+                    <span className="font-mono font-semibold text-slate-800">
+                      {liveLetterPreview
+                        ? `${clampedMeterPct} / 100 (${liveLetterPreview.letter})`
+                        : '0 / 100'}
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                    <motion.div
+                      className="h-full rounded-full"
+                      animate={{
+                        width: `${clampedMeterPct}%`,
+                        backgroundColor:
+                          liveLetterPreview?.meterColor ?? '#cbd5e1',
+                      }}
+                      transition={{ duration: 0.25, ease: 'easeOut' }}
+                    />
+                  </div>
+                </div>
 
-                <label className="field md:col-span-2">
-                  <span>Umpan Balik (Opsional)</span>
-                  <textarea
-                    rows={3}
-                    maxLength={2000}
-                    value={feedbackInput}
-                    onChange={(e) => setFeedbackInput(e.target.value)}
-                    placeholder="Tuliskan catatan evaluasi untuk mahasiswa..."
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0f3d33] focus:outline-none"
-                  />
-                </label>
-              </div>
+                <div className="grid gap-4 md:grid-cols-3">
+                  <label className="field">
+                    <span>Nilai (0 – 100) *</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.01"
+                      required
+                      value={scoreInput}
+                      onChange={(e) => setScoreInput(e.target.value)}
+                      placeholder="Contoh: 87.5"
+                    />
+                  </label>
 
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={closeGradeForm}
-                  className="btn"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingGrade}
-                  className="btn btn-primary"
-                >
-                  {submittingGrade
-                    ? 'Menyimpan...'
-                    : editingGradeId !== null
-                      ? 'Perbarui Nilai'
-                      : 'Simpan Nilai'}
-                </button>
-              </div>
-            </form>
-          )}
+                  <label className="field md:col-span-2">
+                    <span>Umpan Balik (Opsional)</span>
+                    <textarea
+                      rows={3}
+                      maxLength={2000}
+                      value={feedbackInput}
+                      onChange={(e) => setFeedbackInput(e.target.value)}
+                      placeholder="Tuliskan catatan evaluasi untuk mahasiswa..."
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0f3d33] focus:outline-none"
+                    />
+                  </label>
+                </div>
 
-          {/* Ringkasan & Tabel Submissions */}
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={closeGradeForm}
+                    className="btn"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingGrade}
+                    className="btn btn-primary"
+                  >
+                    {submittingGrade
+                      ? 'Menyimpan...'
+                      : editingGradeId !== null
+                        ? 'Perbarui Nilai'
+                        : 'Simpan Nilai'}
+                  </button>
+                </div>
+              </motion.form>
+            )}
+          </AnimatePresence>
+
+          {/* Ringkasan, Visualisasi & Tabel Submissions */}
           {loadingSubmissions ? (
-            <p className="muted">Memuat daftar pengumpulan tugas...</p>
+            <div className="space-y-5">
+              <StatSkeleton count={4} />
+              <TableSkeleton rows={5} cols={5} />
+            </div>
           ) : !assignmentGrades ? (
             <div className="panel empty">
               Pilih mata kuliah dan aktivitas tugas untuk melihat daftar pengumpulan mahasiswa.
@@ -850,15 +986,27 @@ export default function GradesPage() {
               <dl className="stats">
                 <div className="stat">
                   <dt>Total Pengumpulan</dt>
-                  <dd>{assignmentGrades.summary.totalSubmissions}</dd>
+                  <dd>
+                    <AnimatedNumber
+                      value={assignmentGrades.summary.totalSubmissions}
+                    />
+                  </dd>
                 </div>
                 <div className="stat">
                   <dt>Sudah Dinilai</dt>
-                  <dd>{assignmentGrades.summary.gradedCount}</dd>
+                  <dd>
+                    <AnimatedNumber
+                      value={assignmentGrades.summary.gradedCount}
+                    />
+                  </dd>
                 </div>
                 <div className="stat">
                   <dt>Belum Dinilai</dt>
-                  <dd>{assignmentGrades.summary.ungradedCount}</dd>
+                  <dd>
+                    <AnimatedNumber
+                      value={assignmentGrades.summary.ungradedCount}
+                    />
+                  </dd>
                 </div>
                 <div className="stat">
                   <dt>
@@ -868,12 +1016,103 @@ export default function GradesPage() {
                       : ''}
                   </dt>
                   <dd>
-                    {assignmentGrades.summary.averageScore !== null
-                      ? assignmentGrades.summary.averageScore.toFixed(2)
-                      : '–'}
+                    {assignmentGrades.summary.averageScore !== null ? (
+                      <AnimatedNumber
+                        value={assignmentGrades.summary.averageScore}
+                        decimals={2}
+                      />
+                    ) : (
+                      '–'
+                    )}
                   </dd>
                 </div>
               </dl>
+
+              {/* Progress Bar Proporsi + Bar Chart Distribusi Huruf Mutu */}
+              <div className="grid gap-5 lg:grid-cols-12">
+                <section className="panel flex flex-col justify-between gap-4 lg:col-span-5">
+                  <div className="space-y-1">
+                    <h2>Progres Penilaian</h2>
+                    <p className="muted small">
+                      Proporsi pengumpulan yang sudah dinilai vs menunggu penilaian.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex items-end justify-between">
+                      <span className="text-3xl font-extrabold text-[#0f3d33]">
+                        {gradedRatioPct}%
+                      </span>
+                      <span className="text-xs font-medium text-slate-600">
+                        {assignmentGrades.summary.gradedCount} dari{' '}
+                        {assignmentGrades.summary.totalSubmissions} dinilai
+                      </span>
+                    </div>
+                    <div className="h-3 w-full overflow-hidden rounded-full bg-slate-200">
+                      <motion.div
+                        className="h-full rounded-full bg-[#0f3d33]"
+                        initial={{ width: 0 }}
+                        animate={{ width: `${gradedRatioPct}%` }}
+                        transition={{ duration: 0.4, ease: 'easeOut' }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span>
+                        Tertinggi:{' '}
+                        <strong className="text-slate-800">
+                          {assignmentGrades.summary.highestScore ?? '–'}
+                        </strong>
+                      </span>
+                      <span>
+                        Terendah:{' '}
+                        <strong className="text-slate-800">
+                          {assignmentGrades.summary.lowestScore ?? '–'}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="panel space-y-3 lg:col-span-7">
+                  <div>
+                    <h2>Distribusi Huruf Mutu (A – E)</h2>
+                    <p className="muted small">
+                      Sebaran nilai mahasiswa untuk tugas yang dipilih.
+                    </p>
+                  </div>
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={distributionData}
+                        margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis
+                          dataKey="grade"
+                          tick={{ fontSize: 12, fill: '#14211d', fontWeight: 600 }}
+                        />
+                        <YAxis
+                          allowDecimals={false}
+                          tick={{ fontSize: 12, fill: '#5b6b66' }}
+                        />
+                        <Tooltip
+                          formatter={(value) => [`${value} mahasiswa`, 'Jumlah']}
+                          contentStyle={{
+                            borderRadius: '8px',
+                            borderColor: '#d5dedb',
+                            fontSize: '0.85rem',
+                          }}
+                        />
+                        <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={44}>
+                          {distributionData.map((entry) => (
+                            <Cell key={entry.grade} fill={entry.color} />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </section>
+              </div>
 
               {/* Toolbar Filter */}
               <div className="panel flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -991,7 +1230,7 @@ export default function GradesPage() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => handleDeleteGrade(sub)}
+                                    onClick={() => setDeletingSubmission(sub)}
                                     className="link-btn danger"
                                   >
                                     Hapus
@@ -1049,7 +1288,13 @@ export default function GradesPage() {
           <dl className="stats">
             <div className="stat">
               <dt>Tugas Dinilai</dt>
-              <dd>{studentGrades ? studentGrades.summary.totalGraded : '–'}</dd>
+              <dd>
+                {studentGrades ? (
+                  <AnimatedNumber value={studentGrades.summary.totalGraded} />
+                ) : (
+                  '–'
+                )}
+              </dd>
             </div>
             <div className="stat">
               <dt>
@@ -1057,15 +1302,20 @@ export default function GradesPage() {
                 {studentAverageGrade ? ` (${studentAverageGrade.letter})` : ''}
               </dt>
               <dd>
-                {studentGrades && studentGrades.summary.averageScore !== null
-                  ? studentGrades.summary.averageScore.toFixed(2)
-                  : '–'}
+                {studentGrades && studentGrades.summary.averageScore !== null ? (
+                  <AnimatedNumber
+                    value={studentGrades.summary.averageScore}
+                    decimals={2}
+                  />
+                ) : (
+                  '–'
+                )}
               </dd>
             </div>
           </dl>
 
           {loadingStudentGrades ? (
-            <p className="muted">Memuat laporan nilai mahasiswa...</p>
+            <TableSkeleton rows={4} cols={5} />
           ) : !studentGrades || studentGrades.grades.length === 0 ? (
             <div className="panel empty">
               Belum ada tugas yang dinilai untuk akun ini.
@@ -1148,6 +1398,23 @@ export default function GradesPage() {
           )}
         </div>
       )}
+
+      <ConfirmModal
+        open={deletingSubmission !== null}
+        variant="danger"
+        title="Hapus nilai mahasiswa?"
+        description={
+          <>
+            Yakin ingin menghapus nilai milik{' '}
+            <strong>{deletingSubmission?.student.name}</strong> (Skor:{' '}
+            <strong>{deletingSubmission?.grade?.score}</strong>)?
+          </>
+        }
+        confirmLabel="Ya, Hapus Nilai"
+        loading={deletingGrade}
+        onCancel={() => setDeletingSubmission(null)}
+        onConfirm={confirmDeleteGrade}
+      />
     </div>
   );
 }

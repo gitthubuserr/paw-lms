@@ -1,8 +1,12 @@
 'use client';
 
+import { Award, BookOpen, Download, FileText } from 'lucide-react';
+import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { useAuth } from '@/components/AuthProvider';
+import { CardGridSkeleton, StatSkeleton } from '@/components/Skeleton';
 import { errorMessage } from '@/services/api';
 import {
   dashboardService,
@@ -58,6 +62,27 @@ export default function LecturerHome() {
     };
   }, []);
 
+  const totalAssignmentsEstimate = data
+    ? data.classes.reduce((sum, cls) => sum + cls._count.assignments, 0)
+    : 0;
+  const totalExpectedWork = Math.max(
+    data?.stats.pendingGradingCount ?? 0,
+    totalAssignmentsEstimate * Math.max(1, data?.stats.totalStudents ?? 1),
+  );
+  const completionPct =
+    data && data.stats.pendingGradingCount === 0
+      ? 100
+      : data && totalExpectedWork > 0
+        ? Math.max(
+            8,
+            Math.round(
+              ((totalExpectedWork - data.stats.pendingGradingCount) /
+                totalExpectedWork) *
+                100,
+            ),
+          )
+        : 0;
+
   return (
     <div className="space-y-6">
       <header className="page-head">
@@ -69,13 +94,16 @@ export default function LecturerHome() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/classes" className="btn btn-primary">
-            Kelola Kelas
+            <BookOpen size={16} aria-hidden="true" />
+            <span>Kelola Kelas</span>
           </Link>
           <Link href="/materials" className="btn">
-            Materi
+            <FileText size={16} aria-hidden="true" />
+            <span>Materi</span>
           </Link>
           <Link href="/grades" className="btn">
-            Penilaian
+            <Award size={16} aria-hidden="true" />
+            <span>Penilaian</span>
           </Link>
         </div>
       </header>
@@ -87,32 +115,43 @@ export default function LecturerHome() {
       )}
 
       {loading ? (
-        <p className="muted">Memuat ringkasan beranda dosen...</p>
+        <div className="space-y-6">
+          <StatSkeleton count={4} />
+          <CardGridSkeleton count={4} cols={2} />
+        </div>
       ) : !data ? null : (
         <>
           {/* 4 Kartu Statistik */}
           <dl className="stats">
-            <div className="stat">
-              <dd>{data.stats.totalClasses}</dd>
-              <dt>Kelas Diampu</dt>
-            </div>
-            <div className="stat">
-              <dd>{data.stats.totalStudents}</dd>
-              <dt>Total Mahasiswa</dt>
-            </div>
-            <div className="stat">
-              <dd>{data.stats.totalMaterials}</dd>
-              <dt>Total Materi</dt>
-            </div>
-            <div className="stat">
-              <dd>{data.stats.pendingGradingCount}</dd>
-              <dt>Perlu Dinilai</dt>
-            </div>
+            {[
+              { label: 'Kelas Diampu', value: data.stats.totalClasses },
+              { label: 'Total Mahasiswa', value: data.stats.totalStudents },
+              { label: 'Total Materi', value: data.stats.totalMaterials },
+              { label: 'Perlu Dinilai', value: data.stats.pendingGradingCount },
+            ].map((s, idx) => (
+              <motion.div
+                key={s.label}
+                className="stat"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, delay: idx * 0.05 }}
+              >
+                <dd>
+                  <AnimatedNumber value={s.value} />
+                </dd>
+                <dt>{s.label}</dt>
+              </motion.div>
+            ))}
           </dl>
 
           {/* Tugas Perlu Dinilai */}
-          <section className="panel space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <motion.section
+            className="panel space-y-4"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, delay: 0.1 }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2>Tugas Perlu Dinilai</h2>
                 <p className="muted small">
@@ -124,15 +163,46 @@ export default function LecturerHome() {
               </Link>
             </div>
 
+            {/* Progress Bar Rasio Status Penilaian */}
+            <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/80 p-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-700">
+                  {data.stats.pendingGradingCount === 0
+                    ? 'Seluruh antrean penilaian selesai'
+                    : `${data.stats.pendingGradingCount} pengumpulan menunggu penilaian`}
+                </span>
+                <span className="font-bold text-[#0f3d33]">
+                  {completionPct}% selesai
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                <motion.div
+                  className="h-full rounded-full"
+                  style={{
+                    backgroundColor:
+                      data.stats.pendingGradingCount === 0
+                        ? '#1d7a4f'
+                        : '#e3a008',
+                  }}
+                  initial={{ width: 0 }}
+                  animate={{ width: `${completionPct}%` }}
+                  transition={{ duration: 0.45, ease: 'easeOut' }}
+                />
+              </div>
+            </div>
+
             {data.pendingSubmissions.length === 0 ? (
               <p className="empty">
                 Semua pengumpulan tugas mahasiswa sudah dinilai.
               </p>
             ) : (
               <ul className="divide-y divide-slate-200">
-                {data.pendingSubmissions.map((item) => (
-                  <li
+                {data.pendingSubmissions.map((item, idx) => (
+                  <motion.li
                     key={item.id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.18, delay: idx * 0.04 }}
                     className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
                   >
                     <div className="space-y-0.5">
@@ -155,18 +225,21 @@ export default function LecturerHome() {
                     <Link href="/grades" className="btn">
                       Nilai Sekarang &rarr;
                     </Link>
-                  </li>
+                  </motion.li>
                 ))}
               </ul>
             )}
-          </section>
+          </motion.section>
 
           <div className="two-col">
             {/* Kelas yang Anda Ampu */}
             <section className="panel space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2>Kelas yang Anda Ampu</h2>
-                <Link href="/classes" className="text-sm font-medium hover:underline">
+                <Link
+                  href="/classes"
+                  className="text-sm font-medium hover:underline"
+                >
                   Lihat semua &rarr;
                 </Link>
               </div>
@@ -177,10 +250,13 @@ export default function LecturerHome() {
                 </p>
               ) : (
                 <div className="space-y-3">
-                  {data.classes.map((cls) => (
-                    <div
+                  {data.classes.map((cls, idx) => (
+                    <motion.div
                       key={cls.id}
-                      className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 transition hover:border-[#0f3d33]/40"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2, delay: idx * 0.04 }}
+                      className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 transition hover:-translate-y-0.5 hover:border-[#0f3d33]/40 hover:shadow-xs"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <Link
@@ -198,7 +274,7 @@ export default function LecturerHome() {
                         <span>{cls._count.materials} Materi</span>
                         <span>{cls._count.assignments} Tugas</span>
                       </div>
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
               )}
@@ -208,7 +284,10 @@ export default function LecturerHome() {
             <section className="panel space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2>Materi Terbaru</h2>
-                <Link href="/materials" className="text-sm font-medium hover:underline">
+                <Link
+                  href="/materials"
+                  className="text-sm font-medium hover:underline"
+                >
                   Kelola materi &rarr;
                 </Link>
               </div>
@@ -219,9 +298,12 @@ export default function LecturerHome() {
                 </p>
               ) : (
                 <ul className="divide-y divide-slate-200">
-                  {data.recentMaterials.map((material) => (
-                    <li
+                  {data.recentMaterials.map((material, idx) => (
+                    <motion.li
                       key={material.id}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18, delay: idx * 0.04 }}
                       className="flex items-center justify-between gap-3 py-3 text-sm"
                     >
                       <div className="min-w-0 space-y-0.5">
@@ -240,9 +322,10 @@ export default function LecturerHome() {
                         href={`/api/materials/${material.id}/download`}
                         className="btn shrink-0"
                       >
-                        Unduh
+                        <Download size={14} aria-hidden="true" />
+                        <span>Unduh</span>
                       </a>
-                    </li>
+                    </motion.li>
                   ))}
                 </ul>
               )}

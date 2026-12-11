@@ -1,9 +1,13 @@
-
 'use client';
 
+import { Plus } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '@/components/AuthProvider';
+import { ConfirmModal } from '@/components/ConfirmModal';
+import { CardGridSkeleton } from '@/components/Skeleton';
 import { errorMessage, request } from '@/services/api';
 
 interface Lecturer {
@@ -50,58 +54,58 @@ export default function ClassesPage() {
   const [lecturerId, setLecturerId] = useState<number | ''>('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Modal konfirmasi hapus
+  const [deletingClass, setDeletingClass] = useState<ClassItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const [refreshKey, setRefreshKey] = useState(0);
 
+  // Mengambil data kelas
+  useEffect(() => {
+    let ignore = false;
 
-// Mengambil data kelas
-useEffect(() => {
-  let ignore = false;
+    async function loadClasses() {
+      setLoading(true);
 
-  async function loadClasses() {
-    setLoading(true);
+      try {
+        const classesPromise = request<ClassItem[]>('/classes');
 
-    try {
-      const classesPromise = request<ClassItem[]>('/classes');
+        const lecturersPromise =
+          user?.role === 'ADMIN'
+            ? request<Lecturer[]>('/classes/lecturers')
+            : Promise.resolve({ data: [] as Lecturer[] });
 
-      const lecturersPromise =
-        user?.role === 'ADMIN'
-          ? request<Lecturer[]>('/classes/lecturers')
-          : Promise.resolve({ data: [] as Lecturer[] });
+        const [classesRes, lecturersRes] = await Promise.all([
+          classesPromise,
+          lecturersPromise,
+        ]);
 
-      const [classesRes, lecturersRes] = await Promise.all([
-        classesPromise,
-        lecturersPromise,
-      ]);
+        if (ignore) return;
 
-      if (ignore) return;
-
-      setClasses(classesRes.data ?? []);
-      setLecturers(lecturersRes.data ?? []);
-      setError('');
-    } catch (err: unknown) {
-      if (!ignore) {
-        setError(errorMessage(err));
-      }
-    } finally {
-      if (!ignore) {
-        setLoading(false);
+        setClasses(classesRes.data ?? []);
+        setLecturers(lecturersRes.data ?? []);
+        setError('');
+      } catch (err: unknown) {
+        if (!ignore) {
+          setError(errorMessage(err));
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false);
+        }
       }
     }
-  }
 
-  void loadClasses();
+    void loadClasses();
 
-  return () => {
-    ignore = true;
-  };
-}, [refreshKey, user?.role]);
+    return () => {
+      ignore = true;
+    };
+  }, [refreshKey, user?.role]);
 
-  // Hak akses pengelolaan kelas
   const canManageClass = (item: ClassItem) =>
-    isAdmin ||
-    (isLecturer && item.lecturerId === user?.id);
+    isAdmin || (isLecturer && item.lecturerId === user?.id);
 
-  // Membuka form tambah kelas
   const openCreateForm = () => {
     if (!canCreate) return;
 
@@ -113,7 +117,6 @@ useEffect(() => {
     setIsFormOpen(true);
   };
 
-  // Membuka form edit kelas
   const openEditForm = (item: ClassItem) => {
     if (!canManageClass(item)) return;
 
@@ -125,7 +128,6 @@ useEffect(() => {
     setIsFormOpen(true);
   };
 
-  // Menyimpan kelas
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -155,52 +157,51 @@ useEffect(() => {
           method: 'PATCH',
           body: payload,
         });
+        toast.success(`Kelas "${payload.name}" berhasil diperbarui.`);
       } else {
         await request('/classes', {
           method: 'POST',
           body: payload,
         });
+        toast.success(`Kelas "${payload.name}" berhasil dibuat.`);
       }
 
       setIsFormOpen(false);
       setRefreshKey((prev) => prev + 1);
     } catch (err: unknown) {
-      setError(errorMessage(err));
+      const msg = errorMessage(err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Menghapus kelas
-  const handleDelete = async (item: ClassItem) => {
-    if (!canManageClass(item)) return;
+  const confirmDelete = async () => {
+    if (!deletingClass) return;
 
-    const confirmed = window.confirm(
-      `Yakin ingin menghapus kelas "${item.name}"?\n\nPERINGATAN: Seluruh peserta, materi, tugas, dan nilai di dalam kelas ini akan ikut terhapus permanen.`,
-    );
-
-    if (!confirmed) return;
-
+    setDeleting(true);
     setError('');
 
     try {
-      await request(`/classes/${item.id}`, {
+      await request(`/classes/${deletingClass.id}`, {
         method: 'DELETE',
       });
-
+      toast.success(`Kelas "${deletingClass.name}" berhasil dihapus.`);
+      setDeletingClass(null);
       setRefreshKey((prev) => prev + 1);
     } catch (err: unknown) {
-      setError(errorMessage(err));
+      const msg = errorMessage(err);
+      setError(msg);
+      toast.error(msg);
+      setDeletingClass(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
-  // Filter kelas berdasarkan role, pencarian, dan dosen
   const filteredClasses = classes.filter((item) => {
-    // Dosen hanya boleh melihat kelas yang diampunya
-    if (
-      isLecturer &&
-      item.lecturerId !== user?.id
-    ) {
+    if (isLecturer && item.lecturerId !== user?.id) {
       return false;
     }
 
@@ -209,11 +210,9 @@ useEffect(() => {
     const matchesSearch =
       item.name.toLowerCase().includes(query) ||
       Boolean(
-        item.description &&
-        item.description.toLowerCase().includes(query)
+        item.description && item.description.toLowerCase().includes(query),
       );
 
-    // Filter dosen hanya berlaku untuk admin
     const matchesLecturer =
       !isAdmin ||
       lecturerFilter === 'ALL' ||
@@ -223,12 +222,10 @@ useEffect(() => {
   });
 
   const isFiltering =
-    searchQuery.trim() !== '' ||
-    (isAdmin && lecturerFilter !== 'ALL');
+    searchQuery.trim() !== '' || (isAdmin && lecturerFilter !== 'ALL');
 
   return (
     <div className="space-y-6">
-
       {/* Header halaman */}
       <div className="page-head">
         <div>
@@ -262,99 +259,93 @@ useEffect(() => {
             onClick={openCreateForm}
             className="btn btn-primary"
           >
-            + Tambah Kelas
+            <Plus size={16} aria-hidden="true" />
+            <span>Tambah Kelas</span>
           </button>
         )}
       </div>
 
-      {/* Pesan error */}
       {error && (
         <div className="notice notice-danger" role="alert">
           {error}
         </div>
       )}
 
-      {/* Form tambah dan edit */}
-      {isFormOpen && (canCreate || editingId !== null) && (
-        <form
-          onSubmit={handleSubmit}
-          className="panel space-y-4"
-        >
-          <h2>
-            {editingId
-              ? 'Edit Informasi Kelas'
-              : 'Buat Kelas Baru'}
-          </h2>
+      {/* Form tambah dan edit dengan AnimatePresence */}
+      <AnimatePresence initial={false}>
+        {isFormOpen && (canCreate || editingId !== null) && (
+          <motion.form
+            onSubmit={handleSubmit}
+            className="panel space-y-4 overflow-hidden"
+            initial={{ opacity: 0, height: 0, y: -8 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+          >
+            <h2>{editingId ? 'Edit Informasi Kelas' : 'Buat Kelas Baru'}</h2>
 
-          <label className="field">
-            <span>Nama Kelas *</span>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Pemrograman Aplikasi Web"
-            />
-          </label>
-
-          <label className="field">
-            <span>Deskripsi</span>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Deskripsi singkat mata kuliah (opsional)"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
-            />
-          </label>
-
-          {isAdmin && (
             <label className="field">
-              <span>Dosen Pengampu *</span>
-              <select
+              <span>Nama Kelas *</span>
+              <input
+                type="text"
                 required
-                value={lecturerId}
-                onChange={(e) =>
-                  setLecturerId(
-                    e.target.value
-                      ? Number(e.target.value)
-                      : ''
-                  )
-                }
-              >
-                <option value="">-- Pilih Dosen --</option>
-
-                {lecturers.map((dosen) => (
-                  <option
-                    key={dosen.id}
-                    value={dosen.id}
-                  >
-                    {dosen.name} ({dosen.email})
-                  </option>
-                ))}
-              </select>
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Contoh: Pemrograman Aplikasi Web"
+              />
             </label>
-          )}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setIsFormOpen(false)}
-              className="btn"
-            >
-              Batal
-            </button>
+            <label className="field">
+              <span>Deskripsi</span>
+              <textarea
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Deskripsi singkat mata kuliah (opsional)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+              />
+            </label>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="btn btn-primary"
-            >
-              {submitting ? 'Menyimpan...' : 'Simpan Kelas'}
-            </button>
-          </div>
-        </form>
-      )}
+            {isAdmin && (
+              <label className="field">
+                <span>Dosen Pengampu *</span>
+                <select
+                  required
+                  value={lecturerId}
+                  onChange={(e) =>
+                    setLecturerId(e.target.value ? Number(e.target.value) : '')
+                  }
+                >
+                  <option value="">-- Pilih Dosen --</option>
+                  {lecturers.map((dosen) => (
+                    <option key={dosen.id} value={dosen.id}>
+                      {dosen.name} ({dosen.email})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsFormOpen(false)}
+                className="btn"
+              >
+                Batal
+              </button>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn btn-primary"
+              >
+                {submitting ? 'Menyimpan...' : 'Simpan Kelas'}
+              </button>
+            </div>
+          </motion.form>
+        )}
+      </AnimatePresence>
 
       {/* Pencarian dan filter */}
       <div className="panel flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -366,24 +357,15 @@ useEffect(() => {
           className="flex-1"
         />
 
-        {/* Dropdown filter hanya untuk admin */}
         {isAdmin && (
           <select
             value={lecturerFilter}
-            onChange={(e) =>
-              setLecturerFilter(e.target.value)
-            }
+            onChange={(e) => setLecturerFilter(e.target.value)}
             className="sm:w-64"
           >
-            <option value="ALL">
-              Semua Dosen Pengampu
-            </option>
-
+            <option value="ALL">Semua Dosen Pengampu</option>
             {lecturers.map((dosen) => (
-              <option
-                key={dosen.id}
-                value={String(dosen.id)}
-              >
+              <option key={dosen.id} value={String(dosen.id)}>
                 {dosen.name}
               </option>
             ))}
@@ -406,9 +388,7 @@ useEffect(() => {
 
       {/* Daftar mata kuliah */}
       {loading ? (
-        <p className="muted">
-          Memuat data mata kuliah...
-        </p>
+        <CardGridSkeleton count={4} cols={2} />
       ) : filteredClasses.length === 0 ? (
         <div className="panel empty">
           {isLecturer
@@ -418,17 +398,20 @@ useEffect(() => {
               : 'Belum ada mata kuliah.'}
 
           {canCreate && !isFiltering && (
-            <p>
+            <p className="mt-1">
               Klik tombol &quot;Tambah Kelas&quot; untuk melanjutkan.
             </p>
           )}
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {filteredClasses.map((item) => (
-            <div
+          {filteredClasses.map((item, idx) => (
+            <motion.div
               key={item.id}
-              className="panel flex flex-col justify-between gap-4"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, delay: Math.min(idx * 0.04, 0.2) }}
+              className="panel flex flex-col justify-between gap-4 hover:-translate-y-0.5 hover:border-[#0f3d33]/35 hover:shadow-sm"
             >
               <div className="space-y-2">
                 <Link
@@ -439,8 +422,7 @@ useEffect(() => {
                 </Link>
 
                 <p className="line-clamp-2 text-sm text-slate-600">
-                  {item.description ||
-                    'Tidak ada deskripsi.'}
+                  {item.description || 'Tidak ada deskripsi.'}
                 </p>
 
                 <p className="text-xs text-slate-500">
@@ -453,17 +435,9 @@ useEffect(() => {
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-600">
                 <div className="flex gap-3">
-                  <span>
-                    {item._count?.enrollments ?? 0} Mahasiswa
-                  </span>
-
-                  <span>
-                    {item._count?.materials ?? 0} Materi
-                  </span>
-
-                  <span>
-                    {item._count?.assignments ?? 0} Tugas
-                  </span>
+                  <span>{item._count?.enrollments ?? 0} Mahasiswa</span>
+                  <span>{item._count?.materials ?? 0} Materi</span>
+                  <span>{item._count?.assignments ?? 0} Tugas</span>
                 </div>
 
                 {canManageClass(item) && (
@@ -478,7 +452,7 @@ useEffect(() => {
 
                     <button
                       type="button"
-                      onClick={() => handleDelete(item)}
+                      onClick={() => setDeletingClass(item)}
                       className="link-btn danger"
                     >
                       Hapus
@@ -486,10 +460,27 @@ useEffect(() => {
                   </div>
                 )}
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       )}
+
+      <ConfirmModal
+        open={deletingClass !== null}
+        variant="danger"
+        title="Hapus kelas permanen?"
+        description={
+          <>
+            Yakin ingin menghapus kelas{' '}
+            <strong>{deletingClass?.name}</strong>? Seluruh peserta, materi,
+            tugas, dan nilai di dalam kelas ini akan ikut terhapus permanen.
+          </>
+        }
+        confirmLabel="Ya, Hapus Kelas"
+        loading={deleting}
+        onCancel={() => setDeletingClass(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

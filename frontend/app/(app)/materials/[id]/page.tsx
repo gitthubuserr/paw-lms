@@ -1,8 +1,10 @@
 'use client';
 
+import { Download, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { DetailSkeleton } from '@/components/Skeleton';
 import { errorMessage, request } from '@/services/api';
 
 interface MaterialDetail {
@@ -59,7 +61,7 @@ function MaterialDetailContent() {
   }, [id]);
 
   if (loading) {
-    return <p className="muted">Memuat detail materi...</p>;
+    return <DetailSkeleton />;
   }
 
   if (error || !data) {
@@ -130,7 +132,8 @@ function MaterialDetailContent() {
             href={`/api/materials/${data.id}/download`}
             className="btn btn-primary"
           >
-            Download Materi
+            <Download size={15} aria-hidden="true" />
+            <span>Download Materi</span>
           </a>
           <a
             href={directOpenUrl}
@@ -138,7 +141,8 @@ function MaterialDetailContent() {
             rel="noopener noreferrer"
             className="btn"
           >
-            Buka di Tab Baru
+            <ExternalLink size={15} aria-hidden="true" />
+            <span>Buka di Tab Baru</span>
           </a>
         </div>
 
@@ -158,7 +162,7 @@ function MaterialDetailContent() {
 
 export default function MaterialDetailPage() {
   return (
-    <Suspense fallback={<p className="muted">Memuat detail materi...</p>}>
+    <Suspense fallback={<DetailSkeleton />}>
       <MaterialDetailContent />
     </Suspense>
   );

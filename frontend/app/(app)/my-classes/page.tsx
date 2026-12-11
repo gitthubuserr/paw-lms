@@ -1,8 +1,10 @@
 'use client';
 
+import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { RoleGate } from '@/components/RoleGate';
+import { CardGridSkeleton } from '@/components/Skeleton';
 import { errorMessage, request } from '@/services/api';
 
 interface EnrolledClassItem {
@@ -35,7 +37,9 @@ function MyClassesContent() {
       setLoading(true);
       setError('');
       try {
-        const res = await request<EnrolledClassItem[]>('/enrollments/my-classes');
+        const res = await request<EnrolledClassItem[]>(
+          '/enrollments/my-classes',
+        );
         if (!cancelled) {
           setItems(res.data ?? []);
         }
@@ -79,7 +83,7 @@ function MyClassesContent() {
       )}
 
       {loading ? (
-        <p className="muted">Memuat daftar kelas...</p>
+        <CardGridSkeleton count={4} cols={2} />
       ) : items.length === 0 ? (
         <div className="panel empty space-y-2">
           <p className="font-semibold text-slate-800">
@@ -91,10 +95,13 @@ function MyClassesContent() {
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
-          {items.map((item) => (
-            <div
+          {items.map((item, idx) => (
+            <motion.div
               key={item.id}
-              className="panel flex flex-col justify-between gap-4"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, delay: Math.min(idx * 0.04, 0.2) }}
+              className="panel flex flex-col justify-between gap-4 hover:-translate-y-0.5 hover:border-[#0f3d33]/35 hover:shadow-sm"
             >
               <div className="space-y-2">
                 <h2 className="text-lg font-bold text-slate-900">
@@ -118,7 +125,7 @@ function MyClassesContent() {
               >
                 Masuk Kelas &rarr;
               </Link>
-            </div>
+            </motion.div>
           ))}
         </div>
       )}
