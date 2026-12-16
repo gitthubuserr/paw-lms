@@ -10,26 +10,25 @@ import { usersService } from '@/services/users';
 export default function ProfilePage() {
   const { user, setUser } = useAuth();
   const [name, setName] = useState(user?.name ?? '');
-  const [profileMsg, setProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [profileError, setProfileError] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
-  const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pwError, setPwError] = useState('');
   const [saving, setSaving] = useState(false);
 
   if (!user) return null;
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
-    setProfileMsg(null);
+    setProfileError('');
     setSavingProfile(true);
     try {
       setUser(await usersService.updateProfile(name));
-      setProfileMsg({ ok: true, text: 'Profil diperbarui' });
       toast.success('Profil berhasil diperbarui.');
     } catch (err) {
       const msg = errorMessage(err);
-      setProfileMsg({ ok: false, text: msg });
+      setProfileError(msg);
       toast.error(msg);
     } finally {
       setSavingProfile(false);
@@ -38,20 +37,19 @@ export default function ProfilePage() {
 
   async function savePassword(e: FormEvent) {
     e.preventDefault();
-    setPwMsg(null);
+    setPwError('');
     if (pw.next !== pw.confirm) {
-      setPwMsg({ ok: false, text: 'Konfirmasi kata sandi baru tidak sama' });
+      setPwError('Konfirmasi kata sandi baru tidak sama');
       return;
     }
     setSaving(true);
     try {
       await usersService.changePassword(pw.current, pw.next);
       setPw({ current: '', next: '', confirm: '' });
-      setPwMsg({ ok: true, text: 'Kata sandi berhasil diubah' });
       toast.success('Kata sandi berhasil diubah.');
     } catch (err) {
       const msg = errorMessage(err);
-      setPwMsg({ ok: false, text: msg });
+      setPwError(msg);
       toast.error(msg);
     } finally {
       setSaving(false);
@@ -73,7 +71,7 @@ export default function ProfilePage() {
           <p className="muted small">Email, peran, dan NIM/NIP diubah oleh administrator.</p>
 
           <form onSubmit={saveProfile} className="form">
-            {profileMsg && <div className={profileMsg.ok ? 'notice notice-ok' : 'notice notice-danger'} role="status">{profileMsg.text}</div>}
+            {profileError && <div className="notice notice-danger" role="alert">{profileError}</div>}
             <label className="field">
               <span>Nama lengkap</span>
               <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={100} />
@@ -87,7 +85,7 @@ export default function ProfilePage() {
         <section className="panel">
           <h2>Ubah kata sandi</h2>
           <form onSubmit={savePassword} className="form">
-            {pwMsg && <div className={pwMsg.ok ? 'notice notice-ok' : 'notice notice-danger'} role="status">{pwMsg.text}</div>}
+            {pwError && <div className="notice notice-danger" role="alert">{pwError}</div>}
             <label className="field">
               <span>Kata sandi saat ini</span>
               <input type="password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required autoComplete="current-password" />

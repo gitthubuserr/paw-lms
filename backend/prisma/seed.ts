@@ -1,4 +1,8 @@
-import 'dotenv/config';
+try {
+  require('dotenv/config');
+} catch {
+  // Environment variables sudah disuntikkan langsung (mis. container Docker)
+}
 import { PrismaClient, Role } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 

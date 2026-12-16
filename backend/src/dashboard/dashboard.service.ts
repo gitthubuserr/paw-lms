@@ -14,6 +14,7 @@ export class DashboardService {
       uniqueStudents,
       totalMaterials,
       pendingGradingCount,
+      totalSubmissionsCount,
       classes,
       pendingSubmissions,
       recentMaterials,
@@ -32,6 +33,11 @@ export class DashboardService {
       this.prisma.submission.count({
         where: {
           grade: null,
+          assignment: { class: { lecturerId: actor.id } },
+        },
+      }),
+      this.prisma.submission.count({
+        where: {
           assignment: { class: { lecturerId: actor.id } },
         },
       }),
@@ -94,12 +100,19 @@ export class DashboardService {
       }),
     ]);
 
+    const gradedSubmissionsCount = Math.max(
+      0,
+      totalSubmissionsCount - pendingGradingCount,
+    );
+
     return {
       stats: {
         totalClasses,
         totalStudents: uniqueStudents.length,
         totalMaterials,
         pendingGradingCount,
+        totalSubmissionsCount,
+        gradedSubmissionsCount,
       },
       classes,
       pendingSubmissions,

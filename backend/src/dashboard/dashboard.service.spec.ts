@@ -87,7 +87,9 @@ describe('DashboardService', () => {
         { studentId: 6 },
       ]);
       prisma.material.count.mockResolvedValue(7);
-      prisma.submission.count.mockResolvedValue(4);
+      prisma.submission.count
+        .mockResolvedValueOnce(4)
+        .mockResolvedValueOnce(10);
       prisma.class.findMany.mockResolvedValue(sampleClasses);
       prisma.submission.findMany.mockResolvedValue(samplePending);
       prisma.material.findMany.mockResolvedValue(sampleMaterials);
@@ -100,6 +102,8 @@ describe('DashboardService', () => {
           totalStudents: 3,
           totalMaterials: 7,
           pendingGradingCount: 4,
+          totalSubmissionsCount: 10,
+          gradedSubmissionsCount: 6,
         },
         classes: sampleClasses,
         pendingSubmissions: samplePending,
@@ -120,6 +124,11 @@ describe('DashboardService', () => {
       expect(prisma.submission.count).toHaveBeenCalledWith({
         where: {
           grade: null,
+          assignment: { class: { lecturerId: lecturerActor.id } },
+        },
+      });
+      expect(prisma.submission.count).toHaveBeenCalledWith({
+        where: {
           assignment: { class: { lecturerId: lecturerActor.id } },
         },
       });

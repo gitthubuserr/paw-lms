@@ -49,10 +49,7 @@ export default function EnrollmentManager({
   const [removingStudent, setRemovingStudent] = useState<Student | null>(null);
   const [removing, setRemoving] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
-  const [message, setMessage] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!user) return;
@@ -67,7 +64,7 @@ export default function EnrollmentManager({
         if (cancelled) return;
 
         setParticipants(participantsRes.data.participants ?? []);
-        setMessage((prev) => (prev?.type === 'error' ? null : prev));
+        setError('');
 
         if (canManage) {
           const availableRes = await request<Student[]>(
@@ -82,7 +79,7 @@ export default function EnrollmentManager({
       } catch (err: unknown) {
         if (!cancelled) {
           setParticipants([]);
-          setMessage({ type: 'error', text: errorMessage(err) });
+          setError(errorMessage(err));
         }
       } finally {
         if (!cancelled) {
@@ -103,7 +100,7 @@ export default function EnrollmentManager({
     if (!selectedStudentId || !canManage) return;
 
     setSubmitting(true);
-    setMessage(null);
+    setError('');
     try {
       await request('/enrollments', {
         method: 'POST',
@@ -113,14 +110,12 @@ export default function EnrollmentManager({
         },
       });
 
-      const okText = 'Mahasiswa berhasil ditambahkan ke kelas.';
-      setMessage({ type: 'success', text: okText });
-      toast.success(okText);
+      toast.success('Mahasiswa berhasil ditambahkan ke kelas.');
       setReloadTick((n) => n + 1);
       onEnrollmentChanged?.();
     } catch (err: unknown) {
       const msg = errorMessage(err);
-      setMessage({ type: 'error', text: msg });
+      setError(msg);
       toast.error(msg);
     } finally {
       setSubmitting(false);
@@ -131,7 +126,7 @@ export default function EnrollmentManager({
     if (!canManage || !removingStudent) return;
 
     setRemoving(true);
-    setMessage(null);
+    setError('');
     try {
       await request(
         `/enrollments/class/${classId}/student/${removingStudent.id}`,
@@ -140,15 +135,13 @@ export default function EnrollmentManager({
         },
       );
 
-      const okText = `${removingStudent.name} berhasil dihapus dari kelas.`;
-      setMessage({ type: 'success', text: okText });
-      toast.success(okText);
+      toast.success(`${removingStudent.name} berhasil dihapus dari kelas.`);
       setRemovingStudent(null);
       setReloadTick((n) => n + 1);
       onEnrollmentChanged?.();
     } catch (err: unknown) {
       const msg = errorMessage(err);
-      setMessage({ type: 'error', text: msg });
+      setError(msg);
       toast.error(msg);
       setRemovingStudent(null);
     } finally {
@@ -171,14 +164,9 @@ export default function EnrollmentManager({
         </div>
       </div>
 
-      {message && (
-        <div
-          role={message.type === 'error' ? 'alert' : 'status'}
-          className={`notice ${
-            message.type === 'success' ? 'notice-ok' : 'notice-danger'
-          }`}
-        >
-          {message.text}
+      {error && (
+        <div role="alert" className="notice notice-danger">
+          {error}
         </div>
       )}
 

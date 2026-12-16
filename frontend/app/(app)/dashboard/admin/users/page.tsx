@@ -18,7 +18,6 @@ export default function UsersPage() {
   const [meta, setMeta] = useState<PageMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [flash, setFlash] = useState('');
 
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
@@ -75,18 +74,11 @@ export default function UsersPage() {
     };
   }, [page, search, role, status, reloadTick]);
 
-  useEffect(() => {
-    if (!flash) return;
-    const t = setTimeout(() => setFlash(''), 4000);
-    return () => clearTimeout(t);
-  }, [flash]);
-
   async function toggleActive(u: User) {
     setBusy(true);
     try {
       await usersService.update(u.id, { isActive: !u.isActive });
       const msg = u.isActive ? `${u.name} dinonaktifkan` : `${u.name} diaktifkan`;
-      setFlash(msg);
       toast.success(msg);
       load();
     } catch (e) {
@@ -104,7 +96,6 @@ export default function UsersPage() {
     try {
       await usersService.remove(deleting.id);
       const msg = `${deleting.name} dihapus`;
-      setFlash(msg);
       toast.success(msg);
       setDeleting(null);
       // Jika yang dihapus item terakhir di halaman ini, mundur satu halaman.
@@ -135,7 +126,6 @@ export default function UsersPage() {
         </button>
       </header>
 
-      {flash && <div className="notice notice-ok" role="status">{flash}</div>}
       {error && <div className="notice notice-danger" role="alert">{error}</div>}
 
       <div className="toolbar">
@@ -214,7 +204,6 @@ export default function UsersPage() {
         currentUserId={me?.id ?? null}
         onClose={() => setFormOpen(false)}
         onSaved={(message) => {
-          setFlash(message);
           toast.success(message);
           load();
         }}

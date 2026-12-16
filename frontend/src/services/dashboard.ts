@@ -48,6 +48,8 @@ export interface LecturerDashboardData {
     totalStudents: number;
     totalMaterials: number;
     pendingGradingCount: number;
+    totalSubmissionsCount: number;
+    gradedSubmissionsCount: number;
   };
   classes: DashboardClassSummary[];
   pendingSubmissions: PendingSubmissionItem[];

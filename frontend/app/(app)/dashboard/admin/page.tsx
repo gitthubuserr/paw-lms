@@ -26,9 +26,9 @@ export default function AdminHome() {
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      usersService.list({ role: 'STUDENT', limit: 1 }),
-      usersService.list({ role: 'LECTURER', limit: 1 }),
-      usersService.list({ role: 'ADMIN', limit: 1 }),
+      usersService.list({ role: 'STUDENT', isActive: true, limit: 1 }),
+      usersService.list({ role: 'LECTURER', isActive: true, limit: 1 }),
+      usersService.list({ role: 'ADMIN', isActive: true, limit: 1 }),
       usersService.list({ isActive: false, limit: 1 }),
     ])
       .then(([s, l, a, i]) => {
@@ -51,10 +51,10 @@ export default function AdminHome() {
 
   const stats = counts
     ? [
-        { label: 'Mahasiswa', value: counts.students, color: CHART_COLORS[0] },
-        { label: 'Dosen', value: counts.lecturers, color: CHART_COLORS[1] },
-        { label: 'Administrator', value: counts.admins, color: CHART_COLORS[2] },
-        { label: 'Akun nonaktif', value: counts.inactive, color: CHART_COLORS[3] },
+        { label: 'Mahasiswa Aktif', value: counts.students, color: CHART_COLORS[0] },
+        { label: 'Dosen Aktif', value: counts.lecturers, color: CHART_COLORS[1] },
+        { label: 'Administrator Aktif', value: counts.admins, color: CHART_COLORS[2] },
+        { label: 'Akun Nonaktif', value: counts.inactive, color: CHART_COLORS[3] },
       ]
     : [];
 

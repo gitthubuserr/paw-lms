@@ -37,12 +37,16 @@ export function AnimatedNumber({
       duration: 0.45,
       ease: 'easeOut',
       onUpdate: (latest) => {
+        prevValueRef.current = latest;
         if (spanRef.current) {
           spanRef.current.textContent = formatNumber(latest, decimals);
         }
       },
       onComplete: () => {
         prevValueRef.current = value;
+        if (spanRef.current) {
+          spanRef.current.textContent = formatNumber(value, decimals);
+        }
       },
     });
 
@@ -52,8 +56,8 @@ export function AnimatedNumber({
   }, [value, decimals, prefersReduced]);
 
   return (
-    <span ref={spanRef} className={className}>
-      {formatNumber(value, decimals)}
+    <span ref={spanRef} className={className} suppressHydrationWarning>
+      {formatNumber(prefersReduced ? value : 0, decimals)}
     </span>
   );
 }

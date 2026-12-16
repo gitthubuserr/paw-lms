@@ -62,26 +62,12 @@ export default function LecturerHome() {
     };
   }, []);
 
-  const totalAssignmentsEstimate = data
-    ? data.classes.reduce((sum, cls) => sum + cls._count.assignments, 0)
+  const totalSubmissions = data?.stats.totalSubmissionsCount ?? 0;
+  const gradedSubmissions = data?.stats.gradedSubmissionsCount ?? 0;
+  const hasSubmissions = totalSubmissions > 0;
+  const completionPct = hasSubmissions
+    ? Math.round((gradedSubmissions / totalSubmissions) * 100)
     : 0;
-  const totalExpectedWork = Math.max(
-    data?.stats.pendingGradingCount ?? 0,
-    totalAssignmentsEstimate * Math.max(1, data?.stats.totalStudents ?? 1),
-  );
-  const completionPct =
-    data && data.stats.pendingGradingCount === 0
-      ? 100
-      : data && totalExpectedWork > 0
-        ? Math.max(
-            8,
-            Math.round(
-              ((totalExpectedWork - data.stats.pendingGradingCount) /
-                totalExpectedWork) *
-                100,
-            ),
-          )
-        : 0;
 
   return (
     <div className="space-y-6">
@@ -167,20 +153,25 @@ export default function LecturerHome() {
             <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/80 p-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-700">
-                  {data.stats.pendingGradingCount === 0
-                    ? 'Seluruh antrean penilaian selesai'
-                    : `${data.stats.pendingGradingCount} pengumpulan menunggu penilaian`}
+                  {!hasSubmissions
+                    ? 'Belum ada pengumpulan tugas'
+                    : data.stats.pendingGradingCount === 0
+                      ? `Seluruh ${totalSubmissions} pengumpulan tugas sudah dinilai`
+                      : `${gradedSubmissions} dari ${totalSubmissions} pengumpulan dinilai (${data.stats.pendingGradingCount} menunggu)`}
                 </span>
-                <span className="font-bold text-[#0f3d33]">
-                  {completionPct}% selesai
-                </span>
+                {hasSubmissions && (
+                  <span className="font-bold text-[#0f3d33]">
+                    {completionPct}% selesai
+                  </span>
+                )}
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                 <motion.div
                   className="h-full rounded-full"
                   style={{
-                    backgroundColor:
-                      data.stats.pendingGradingCount === 0
+                    backgroundColor: !hasSubmissions
+                      ? '#cbd5e1'
+                      : data.stats.pendingGradingCount === 0
                         ? '#1d7a4f'
                         : '#e3a008',
                   }}
@@ -193,7 +184,9 @@ export default function LecturerHome() {
 
             {data.pendingSubmissions.length === 0 ? (
               <p className="empty">
-                Semua pengumpulan tugas mahasiswa sudah dinilai.
+                {!hasSubmissions
+                  ? 'Belum ada pengumpulan tugas dari mahasiswa.'
+                  : 'Semua pengumpulan tugas mahasiswa sudah dinilai.'}
               </p>
             ) : (
               <ul className="divide-y divide-slate-200">

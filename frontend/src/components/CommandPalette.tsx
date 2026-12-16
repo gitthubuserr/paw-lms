@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NAV_ITEMS, NavIconName } from '@/lib/navigation';
 import { request } from '@/services/api';
 import { useAuth } from './AuthProvider';
@@ -77,7 +77,6 @@ export function CommandPalette({
   const router = useRouter();
   const [classes, setClasses] = useState<QuickClassItem[]>([]);
   const [loadingClasses, setLoadingClasses] = useState(false);
-  const loadedForUserRef = useRef<number | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -94,7 +93,6 @@ export function CommandPalette({
 
   useEffect(() => {
     if (!open || !user) return;
-    if (loadedForUserRef.current === user.id) return;
 
     let cancelled = false;
     async function loadClasses() {
@@ -112,7 +110,6 @@ export function CommandPalette({
                 lecturerName: item.class.lecturer?.name,
               })),
             );
-            loadedForUserRef.current = user.id;
           }
         } else {
           const res = await request<RawClassItem[]>('/classes');
@@ -129,7 +126,6 @@ export function CommandPalette({
                 lecturerName: c.lecturer?.name,
               })),
             );
-            loadedForUserRef.current = user?.id ?? null;
           }
         }
       } catch {
@@ -211,7 +207,7 @@ export function CommandPalette({
 
                 {(loadingClasses || classes.length > 0) && (
                   <Command.Group heading="Kelas" className="cmdk-group">
-                    {loadingClasses ? (
+                    {loadingClasses && classes.length === 0 ? (
                       <div className="cmdk-loading">Memuat daftar kelas...</div>
                     ) : (
                       classes.map((cls) => (

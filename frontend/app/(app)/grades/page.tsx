@@ -247,7 +247,7 @@ function getInitials(name: string): string {
 }
 
 function isSafeFileHref(url: string): boolean {
-  return url.startsWith('/uploads/') || /^https?:\/\//i.test(url);
+  return /^https?:\/\//i.test(url);
 }
 
 export default function GradesPage() {
@@ -261,7 +261,6 @@ export default function GradesPage() {
   const [students, setStudents] = useState<UserSummary[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
 
   // Mode Dosen/Admin state
   const [selectedClassId, setSelectedClassId] = useState<number | ''>('');
@@ -485,7 +484,6 @@ export default function GradesPage() {
 
   const openGradeForm = (submission: AssignmentSubmissionItem) => {
     setError('');
-    setSuccessMessage('');
     setActiveSubmission(submission);
 
     if (submission.grade) {
@@ -523,7 +521,6 @@ export default function GradesPage() {
 
     setSubmittingGrade(true);
     setError('');
-    setSuccessMessage('');
 
     try {
       const isEditing = editingGradeId !== null;
@@ -550,7 +547,6 @@ export default function GradesPage() {
       const msg = isEditing
         ? `Nilai untuk ${activeSubmission.student.name} berhasil diperbarui.`
         : `Nilai untuk ${activeSubmission.student.name} berhasil disimpan.`;
-      setSuccessMessage(msg);
       toast.success(msg);
       closeGradeForm();
 
@@ -574,7 +570,6 @@ export default function GradesPage() {
 
     setDeletingGrade(true);
     setError('');
-    setSuccessMessage('');
 
     try {
       await request(`/grades/${deletingSubmission.grade.id}`, {
@@ -586,7 +581,6 @@ export default function GradesPage() {
       }
 
       const msg = `Nilai untuk ${deletingSubmission.student.name} berhasil dihapus.`;
-      setSuccessMessage(msg);
       toast.success(msg);
       setDeletingSubmission(null);
 
@@ -714,7 +708,6 @@ export default function GradesPage() {
                 onClick={() => {
                   setStaffTab('lecturer');
                   setError('');
-                  setSuccessMessage('');
                 }}
                 className={
                   activeTab === 'lecturer' ? 'btn btn-primary' : 'btn'
@@ -727,7 +720,6 @@ export default function GradesPage() {
                 onClick={() => {
                   setStaffTab('student');
                   setError('');
-                  setSuccessMessage('');
                 }}
                 className={activeTab === 'student' ? 'btn btn-primary' : 'btn'}
               >
@@ -738,15 +730,10 @@ export default function GradesPage() {
         </div>
       </section>
 
-      {/* Notifikasi */}
+      {/* Notifikasi error */}
       {error && (
         <div className="notice notice-danger" role="alert">
           {error}
-        </div>
-      )}
-      {successMessage && (
-        <div className="notice notice-ok" role="status">
-          {successMessage}
         </div>
       )}
 
@@ -773,7 +760,6 @@ export default function GradesPage() {
                   setAssignmentGrades(null);
                   closeGradeForm();
                   setError('');
-                  setSuccessMessage('');
                 }}
               >
                 <option value="">
@@ -800,7 +786,6 @@ export default function GradesPage() {
                   closeGradeForm();
                   if (!nextId) setAssignmentGrades(null);
                   setError('');
-                  setSuccessMessage('');
                 }}
               >
                 <option value="">
@@ -985,36 +970,30 @@ export default function GradesPage() {
               {/* Kartu Statistik */}
               <dl className="stats">
                 <div className="stat">
-                  <dt>Total Pengumpulan</dt>
                   <dd>
                     <AnimatedNumber
                       value={assignmentGrades.summary.totalSubmissions}
                     />
                   </dd>
+                  <dt>Total Pengumpulan</dt>
                 </div>
                 <div className="stat">
-                  <dt>Sudah Dinilai</dt>
                   <dd>
                     <AnimatedNumber
                       value={assignmentGrades.summary.gradedCount}
                     />
                   </dd>
+                  <dt>Sudah Dinilai</dt>
                 </div>
                 <div className="stat">
-                  <dt>Belum Dinilai</dt>
                   <dd>
                     <AnimatedNumber
                       value={assignmentGrades.summary.ungradedCount}
                     />
                   </dd>
+                  <dt>Belum Dinilai</dt>
                 </div>
                 <div className="stat">
-                  <dt>
-                    Rata-rata
-                    {assignmentAverageGrade
-                      ? ` (${assignmentAverageGrade.letter})`
-                      : ''}
-                  </dt>
                   <dd>
                     {assignmentGrades.summary.averageScore !== null ? (
                       <AnimatedNumber
@@ -1025,6 +1004,12 @@ export default function GradesPage() {
                       '–'
                     )}
                   </dd>
+                  <dt>
+                    Rata-rata
+                    {assignmentAverageGrade
+                      ? ` (${assignmentAverageGrade.letter})`
+                      : ''}
+                  </dt>
                 </div>
               </dl>
 
@@ -1270,7 +1255,6 @@ export default function GradesPage() {
                     setSelectedStudentId(nextId);
                     if (!nextId) setStudentGrades(null);
                     setError('');
-                    setSuccessMessage('');
                   }}
                 >
                   <option value="">-- Pilih Mahasiswa --</option>
@@ -1287,7 +1271,6 @@ export default function GradesPage() {
           {/* Ringkasan Nilai Mahasiswa */}
           <dl className="stats">
             <div className="stat">
-              <dt>Tugas Dinilai</dt>
               <dd>
                 {studentGrades ? (
                   <AnimatedNumber value={studentGrades.summary.totalGraded} />
@@ -1295,12 +1278,9 @@ export default function GradesPage() {
                   '–'
                 )}
               </dd>
+              <dt>Tugas Dinilai</dt>
             </div>
             <div className="stat">
-              <dt>
-                Rata-rata Nilai
-                {studentAverageGrade ? ` (${studentAverageGrade.letter})` : ''}
-              </dt>
               <dd>
                 {studentGrades && studentGrades.summary.averageScore !== null ? (
                   <AnimatedNumber
@@ -1311,6 +1291,10 @@ export default function GradesPage() {
                   '–'
                 )}
               </dd>
+              <dt>
+                Rata-rata Nilai
+                {studentAverageGrade ? ` (${studentAverageGrade.letter})` : ''}
+              </dt>
             </div>
           </dl>
 
