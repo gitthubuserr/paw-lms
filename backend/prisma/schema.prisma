@@ -68,7 +68,8 @@ model Material {
   fileUrl    String   @map("file_url")
   uploadedAt DateTime @default(now()) @map("uploaded_at")
 
-  class Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  class      Class       @relation(fields: [classId], references: [id], onDelete: Cascade)
+  assignment Assignment?
 
   @@map("materials")
 }
@@ -76,6 +77,7 @@ model Material {
 model Assignment {
   id          Int      @id @default(autoincrement())
   classId     Int      @map("class_id")
+  materialId  Int?     @unique @map("material_id")
   title       String
   description String?
   deadline    DateTime
@@ -83,6 +85,7 @@ model Assignment {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   class       Class        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  material    Material?    @relation(fields: [materialId], references: [id], onDelete: SetNull)
   submissions Submission[]
 
   @@map("assignments")

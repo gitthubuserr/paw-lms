@@ -2,7 +2,12 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import {
+  Suspense,
+  useEffect,
+  useState,
+  type FormEvent,
+} from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { errorMessage, request } from '@/services/api';
 
@@ -30,12 +35,22 @@ interface EnrolledClassResponse {
   };
 }
 
+interface MaterialAssignment {
+  id: number;
+  title: string;
+  description: string | null;
+  deadline: string;
+}
+
 interface MaterialItem {
   id: number;
   classId: number;
   title: string;
   fileUrl: string;
   uploadedAt: string;
+
+  assignment?: MaterialAssignment | null;
+
   class: {
     id: number;
     name: string;
@@ -48,39 +63,92 @@ interface MaterialItem {
   };
 }
 
+function toDateTimeLocal(value: string): string {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  const localDate = new Date(
+    date.getTime() - date.getTimezoneOffset() * 60000,
+  );
+
+  return localDate.toISOString().slice(0, 16);
+}
+
 function MaterialsContent() {
   const { user } = useAuth();
+
   const searchParams = useSearchParams();
+
   const queryClassId = searchParams.get('classId') || 'ALL';
 
   const [materials, setMaterials] = useState<MaterialItem[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Filter & Pencarian
+  // ============================================================
+  // FILTER DAN PENCARIAN
+  // ============================================================
+
   const [selectedClassFilter, setSelectedClassFilter] =
     useState<string>(queryClassId);
+
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Form Upload / Edit
+  // ============================================================
+  // FORM MATERI
+  // ============================================================
+
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+
   const [classId, setClassId] = useState<number | ''>('');
   const [title, setTitle] = useState('');
+
   const [uploadMode, setUploadMode] = useState<'FILE' | 'LINK'>('FILE');
+
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [externalUrl, setExternalUrl] = useState('');
+
   const [submitting, setSubmitting] = useState(false);
 
+  // ============================================================
+  // FORM TUGAS
+  // ============================================================
+
+  const [assignmentEnabled, setAssignmentEnabled] = useState(false);
+
+  const [hasExistingAssignment, setHasExistingAssignment] =
+    useState(false);
+
+  const [assignmentTitle, setAssignmentTitle] = useState('');
+  const [assignmentDescription, setAssignmentDescription] =
+    useState('');
+
+  const [assignmentDeadline, setAssignmentDeadline] = useState('');
+
+  // ============================================================
+  // RELOAD DATA
+  // ============================================================
+
   const [reloadTick, setReloadTick] = useState(0);
+
   const fetchData = () => setReloadTick((n) => n + 1);
+
+  // ============================================================
+  // PERMISSIONS
+  // ============================================================
 
   const manageableClasses = classes.filter(
     (c) =>
       user?.role === 'ADMIN' ||
       (user?.role === 'LECTURER' && c.lecturerId === user.id),
   );
+
   const canCreate =
     user?.role === 'ADMIN' ||
     (user?.role === 'LECTURER' && manageableClasses.length > 0);
@@ -89,20 +157,28 @@ function MaterialsContent() {
     user?.role === 'ADMIN' ||
     (user?.role === 'LECTURER' && item.class.lecturerId === user.id);
 
+  // ============================================================
+  // LOAD DATA
+  // ============================================================
+
   useEffect(() => {
     if (!user) return;
+
     let cancelled = false;
 
     async function load() {
       try {
         setLoading(true);
+
         if (user?.role === 'STUDENT') {
           const [materialsRes, enrolledRes] = await Promise.all([
             request<MaterialItem[]>('/materials'),
             request<EnrolledClassResponse[]>('/enrollments/my-classes'),
           ]);
+
           if (!cancelled) {
             setMaterials(materialsRes.data ?? []);
+
             setClasses(
               (enrolledRes.data ?? []).map((enrollment) => ({
                 id: enrollment.class.id,
@@ -111,6 +187,7 @@ function MaterialsContent() {
                 lecturer: enrollment.class.lecturer,
               })),
             );
+
             setError('');
           }
         } else {
@@ -118,14 +195,18 @@ function MaterialsContent() {
             request<MaterialItem[]>('/materials'),
             request<ClassOption[]>('/classes'),
           ]);
+
           if (!cancelled) {
             const allClasses = classesRes.data ?? [];
+
             const scopedClasses =
               user?.role === 'LECTURER'
                 ? allClasses.filter((c) => c.lecturerId === user.id)
                 : allClasses;
+
             setMaterials(materialsRes.data ?? []);
             setClasses(scopedClasses);
+
             setError('');
           }
         }
@@ -134,35 +215,66 @@ function MaterialsContent() {
           setError(errorMessage(err));
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
+
     void load();
+
     return () => {
       cancelled = true;
     };
   }, [user, reloadTick]);
 
+  // ============================================================
+  // OPEN CREATE FORM
+  // ============================================================
+
   const openCreateForm = () => {
     if (!canCreate) return;
+
     setEditingId(null);
+
     const matchingFilter = manageableClasses.find(
       (c) => String(c.id) === selectedClassFilter,
     );
-    setClassId(matchingFilter?.id ?? manageableClasses[0]?.id ?? '');
+
+    setClassId(
+      matchingFilter?.id ?? manageableClasses[0]?.id ?? '',
+    );
+
     setTitle('');
+
     setUploadMode('FILE');
     setSelectedFile(null);
     setExternalUrl('');
+
+    // Reset form tugas.
+    setAssignmentEnabled(false);
+    setHasExistingAssignment(false);
+
+    setAssignmentTitle('');
+    setAssignmentDescription('');
+    setAssignmentDeadline('');
+
     setError('');
     setIsFormOpen(true);
   };
 
+  // ============================================================
+  // OPEN EDIT FORM
+  // ============================================================
+
   const openEditForm = (item: MaterialItem) => {
     if (!canManageMaterial(item)) return;
+
     setEditingId(item.id);
+
     setClassId(item.classId);
     setTitle(item.title);
+
     if (
       item.fileUrl.startsWith('http://') ||
       item.fileUrl.startsWith('https://')
@@ -173,22 +285,71 @@ function MaterialsContent() {
       setUploadMode('FILE');
       setExternalUrl('');
     }
+
     setSelectedFile(null);
+
+    // Muat data tugas yang sudah terhubung dengan materi.
+    const assignment = item.assignment;
+
+    setHasExistingAssignment(Boolean(assignment));
+    setAssignmentEnabled(Boolean(assignment));
+
+    setAssignmentTitle(assignment?.title ?? '');
+
+    setAssignmentDescription(
+      assignment?.description ?? '',
+    );
+
+    setAssignmentDeadline(
+      assignment
+        ? toDateTimeLocal(assignment.deadline)
+        : '',
+    );
+
     setError('');
     setIsFormOpen(true);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !classId) return;
+  // ============================================================
+  // SUBMIT FORM
+  // ============================================================
 
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+
+    if (!title.trim() || !classId) {
+      return;
+    }
+
+    // Validasi file atau URL hanya ketika membuat materi baru.
     if (!editingId) {
       if (uploadMode === 'FILE' && !selectedFile) {
         setError('Silakan pilih file materi terlebih dahulu.');
         return;
       }
+
       if (uploadMode === 'LINK' && !externalUrl.trim()) {
         setError('Silakan masukkan tautan materi terlebih dahulu.');
+        return;
+      }
+    }
+
+    // Validasi tugas.
+    if (assignmentEnabled) {
+      if (!assignmentTitle.trim()) {
+        setError('Judul tugas wajib diisi.');
+        return;
+      }
+
+      if (!assignmentDeadline) {
+        setError('Batas pengumpulan tugas wajib diisi.');
+        return;
+      }
+
+      if (
+        Number.isNaN(new Date(assignmentDeadline).getTime())
+      ) {
+        setError('Tanggal batas pengumpulan tidak valid.');
         return;
       }
     }
@@ -198,13 +359,33 @@ function MaterialsContent() {
 
     try {
       const formData = new FormData();
+
       formData.append('classId', String(classId));
       formData.append('title', title.trim());
 
+      // File atau URL materi.
       if (uploadMode === 'FILE' && selectedFile) {
         formData.append('file', selectedFile);
       } else if (uploadMode === 'LINK' && externalUrl.trim()) {
         formData.append('fileUrl', externalUrl.trim());
+      }
+
+      // Data tugas hanya dikirim jika fitur tugas diaktifkan.
+      if (assignmentEnabled) {
+        formData.append(
+          'assignmentTitle',
+          assignmentTitle.trim(),
+        );
+
+        formData.append(
+          'assignmentDescription',
+          assignmentDescription.trim(),
+        );
+
+        formData.append(
+          'assignmentDeadline',
+          new Date(assignmentDeadline).toISOString(),
+        );
       }
 
       if (editingId) {
@@ -220,6 +401,7 @@ function MaterialsContent() {
       }
 
       setIsFormOpen(false);
+
       fetchData();
     } catch (err: unknown) {
       setError(errorMessage(err));
@@ -228,21 +410,35 @@ function MaterialsContent() {
     }
   };
 
+  // ============================================================
+  // DELETE MATERIAL
+  // ============================================================
+
   const handleDelete = async (item: MaterialItem) => {
     if (!canManageMaterial(item)) return;
+
     const confirmed = window.confirm(
       `Yakin ingin menghapus materi "${item.title}" dari kelas ${item.class.name}?`,
     );
+
     if (!confirmed) return;
 
     setError('');
+
     try {
-      await request(`/materials/${item.id}`, { method: 'DELETE' });
+      await request(`/materials/${item.id}`, {
+        method: 'DELETE',
+      });
+
       fetchData();
     } catch (err: unknown) {
       setError(errorMessage(err));
     }
   };
+
+  // ============================================================
+  // HELPERS
+  // ============================================================
 
   const formatDateTime = (dateString: string) =>
     new Date(dateString).toLocaleString('id-ID', {
@@ -254,34 +450,53 @@ function MaterialsContent() {
     });
 
   const getFileBadge = (fileUrl: string) => {
-    if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) {
+    if (
+      fileUrl.startsWith('http://') ||
+      fileUrl.startsWith('https://')
+    ) {
       return 'Tautan Eksternal';
     }
+
     const ext = fileUrl.split('.').pop()?.toUpperCase();
+
     return ext ? `File ${ext}` : 'Dokumen';
   };
+
+  // ============================================================
+  // FILTER MATERIALS
+  // ============================================================
 
   const filteredMaterials = materials.filter((item) => {
     const matchesClass =
       selectedClassFilter === 'ALL' ||
       item.classId === Number(selectedClassFilter);
+
     const matchesSearch =
       item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.class.name.toLowerCase().includes(searchQuery.toLowerCase());
+
     return matchesClass && matchesSearch;
   });
 
+  // ============================================================
+  // RENDER
+  // ============================================================
+
   return (
     <div className="space-y-6">
+      {/* PAGE HEADER */}
+
       <div className="page-head">
         <div>
           <h1>Materi Pembelajaran</h1>
+
           <p className="muted">
             {canCreate
               ? 'Unggah, kelola, dan unduh modul perkuliahan berdasarkan kelas.'
               : 'Akses dan unduh modul perkuliahan berdasarkan kelas.'}
           </p>
         </div>
+
         {canCreate && (
           <button
             type="button"
@@ -293,27 +508,41 @@ function MaterialsContent() {
         )}
       </div>
 
+      {/* ERROR */}
+
       {error && (
         <div className="notice notice-danger" role="alert">
           {error}
         </div>
       )}
 
+      {/* CREATE / EDIT FORM */}
+
       {isFormOpen && canCreate && (
         <form onSubmit={handleSubmit} className="panel space-y-4">
-          <h2>{editingId ? 'Edit Materi Pembelajaran' : 'Upload Materi Baru'}</h2>
+          <h2>
+            {editingId
+              ? 'Edit Materi Pembelajaran'
+              : 'Upload Materi Baru'}
+          </h2>
+
+          {/* KELAS DAN JUDUL MATERI */}
 
           <div className="field-row">
             <label className="field">
               <span>Kelas Mata Kuliah *</span>
+
               <select
                 required
                 value={classId}
                 onChange={(e) =>
-                  setClassId(e.target.value ? Number(e.target.value) : '')
+                  setClassId(
+                    e.target.value ? Number(e.target.value) : '',
+                  )
                 }
               >
                 <option value="">-- Pilih Kelas --</option>
+
                 {manageableClasses.map((cls) => (
                   <option key={cls.id} value={cls.id}>
                     {cls.name}
@@ -324,9 +553,11 @@ function MaterialsContent() {
 
             <label className="field">
               <span>Judul Materi *</span>
+
               <input
                 type="text"
                 required
+                maxLength={200}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Contoh: Pertemuan 1 - Pengenalan REST API"
@@ -334,22 +565,34 @@ function MaterialsContent() {
             </label>
           </div>
 
+          {/* SUMBER MATERI */}
+
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-700">
                 Sumber Materi:
               </span>
+
               <button
                 type="button"
                 onClick={() => setUploadMode('FILE')}
-                className={uploadMode === 'FILE' ? 'btn btn-primary' : 'btn'}
+                className={
+                  uploadMode === 'FILE'
+                    ? 'btn btn-primary'
+                    : 'btn'
+                }
               >
                 Upload File (PDF / PPT / DOCX)
               </button>
+
               <button
                 type="button"
                 onClick={() => setUploadMode('LINK')}
-                className={uploadMode === 'LINK' ? 'btn btn-primary' : 'btn'}
+                className={
+                  uploadMode === 'LINK'
+                    ? 'btn btn-primary'
+                    : 'btn'
+                }
               >
                 Tautan URL / Google Drive
               </button>
@@ -361,9 +604,12 @@ function MaterialsContent() {
                   type="file"
                   accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv,.zip,.rar,.png,.jpg,.jpeg,.webp,.mp4,.mp3"
                   onChange={(e) =>
-                    setSelectedFile(e.target.files?.[0] || null)
+                    setSelectedFile(
+                      e.target.files?.[0] || null,
+                    )
                   }
                 />
+
                 <p className="muted small">
                   {editingId
                     ? 'Kosongkan jika tidak ingin mengganti file yang sudah ada (maks. 25 MB).'
@@ -380,26 +626,116 @@ function MaterialsContent() {
             )}
           </div>
 
+          {/* FORM TUGAS */}
+
+          <div className="space-y-3 border-t border-slate-200 pt-4">
+            <div>
+              <h3 className="font-semibold text-slate-900">
+                Tugas Materi
+              </h3>
+
+              <p className="muted small">
+                Tambahkan tugas yang berkaitan dengan materi ini.
+              </p>
+            </div>
+
+            {!hasExistingAssignment && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={assignmentEnabled}
+                  onChange={(e) =>
+                    setAssignmentEnabled(e.target.checked)
+                  }
+                />
+
+                Tambahkan tugas untuk materi ini
+              </label>
+            )}
+
+            {hasExistingAssignment && (
+              <div className="notice notice-success">
+                Materi ini sudah memiliki tugas. Kamu dapat
+                memperbarui informasi tugas di bawah ini.
+              </div>
+            )}
+
+            {assignmentEnabled && (
+              <div className="space-y-3 rounded-lg border border-slate-200 p-4">
+                <label className="field">
+                  <span>Judul Tugas *</span>
+
+                  <input
+                    type="text"
+                    required
+                    maxLength={200}
+                    value={assignmentTitle}
+                    onChange={(e) =>
+                      setAssignmentTitle(e.target.value)
+                    }
+                    placeholder="Contoh: Praktik Membuat REST API"
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Deskripsi Tugas</span>
+
+                  <textarea
+                    rows={4}
+                    maxLength={5000}
+                    value={assignmentDescription}
+                    onChange={(e) =>
+                      setAssignmentDescription(e.target.value)
+                    }
+                    placeholder="Jelaskan instruksi dan ketentuan tugas..."
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Batas Pengumpulan *</span>
+
+                  <input
+                    type="datetime-local"
+                    required
+                    value={assignmentDeadline}
+                    onChange={(e) =>
+                      setAssignmentDeadline(e.target.value)
+                    }
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          {/* BUTTONS */}
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={() => setIsFormOpen(false)}
               className="btn"
+              disabled={submitting}
             >
               Batal
             </button>
+
             <button
               type="submit"
               disabled={submitting}
               className="btn btn-primary"
             >
-              {submitting ? 'Mengunggah...' : 'Simpan Materi'}
+              {submitting
+                ? 'Menyimpan...'
+                : editingId
+                  ? 'Simpan Perubahan'
+                  : 'Simpan Materi'}
             </button>
           </div>
         </form>
       )}
 
-      {/* Filter Kelas & Search */}
+      {/* FILTER KELAS DAN PENCARIAN */}
+
       <div className="panel flex flex-col gap-3 sm:flex-row sm:items-center">
         <input
           type="text"
@@ -411,10 +747,13 @@ function MaterialsContent() {
 
         <select
           value={selectedClassFilter}
-          onChange={(e) => setSelectedClassFilter(e.target.value)}
+          onChange={(e) =>
+            setSelectedClassFilter(e.target.value)
+          }
           className="sm:w-64"
         >
           <option value="ALL">Semua Kelas</option>
+
           {classes.map((cls) => (
             <option key={cls.id} value={String(cls.id)}>
               {cls.name}
@@ -423,7 +762,8 @@ function MaterialsContent() {
         </select>
       </div>
 
-      {/* Daftar Materi */}
+      {/* DAFTAR MATERI */}
+
       {loading ? (
         <p className="muted">Memuat daftar materi...</p>
       ) : filteredMaterials.length === 0 ? (
@@ -452,7 +792,18 @@ function MaterialsContent() {
                     >
                       {item.class.name}
                     </Link>
-                    <span className="badge">{getFileBadge(item.fileUrl)}</span>
+
+                    <div className="flex flex-wrap gap-2">
+                      <span className="badge">
+                        {getFileBadge(item.fileUrl)}
+                      </span>
+
+                      {item.assignment && (
+                        <span className="badge badge-student">
+                          Ada Tugas
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <Link
@@ -462,9 +813,25 @@ function MaterialsContent() {
                     {item.title}
                   </Link>
 
+                  {item.assignment && (
+                    <div className="rounded-md bg-slate-50 p-3 text-sm">
+                      <p className="font-semibold text-slate-800">
+                        Tugas: {item.assignment.title}
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        Batas pengumpulan:{' '}
+                        {formatDateTime(item.assignment.deadline)}
+                      </p>
+                    </div>
+                  )}
+
                   <div className="space-y-0.5 text-xs text-slate-500">
                     <p>Dosen: {item.class.lecturer?.name}</p>
-                    <p>Diunggah: {formatDateTime(item.uploadedAt)}</p>
+
+                    <p>
+                      Diunggah: {formatDateTime(item.uploadedAt)}
+                    </p>
                   </div>
                 </div>
 
@@ -476,6 +843,7 @@ function MaterialsContent() {
                     >
                       Unduh
                     </a>
+
                     <a
                       href={directOpenUrl}
                       target="_blank"
@@ -495,6 +863,7 @@ function MaterialsContent() {
                       >
                         Edit
                       </button>
+
                       <button
                         type="button"
                         onClick={() => handleDelete(item)}
@@ -516,7 +885,9 @@ function MaterialsContent() {
 
 export default function MaterialsPage() {
   return (
-    <Suspense fallback={<p className="muted">Memuat halaman materi...</p>}>
+    <Suspense
+      fallback={<p className="muted">Memuat halaman materi...</p>}
+    >
       <MaterialsContent />
     </Suspense>
   );
