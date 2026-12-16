@@ -47,10 +47,6 @@ export default function ClassesPage() {
   // Hak akses berdasarkan role
   const isAdmin = user?.role === 'ADMIN';
   const isLecturer = user?.role === 'LECTURER';
-  const isStudent = user?.role === 'STUDENT';
-
-  // Hanya admin yang boleh mengelola mata kuliah
-  const canCreate = isAdmin;
 
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [lecturers, setLecturers] = useState<Lecturer[]>([]);
@@ -133,10 +129,7 @@ export default function ClassesPage() {
     return () => {
       ignore = true;
     };
-  }, [refreshKey, user?.role]);
-
-  // Hak akses: hanya ADMIN yang dapat mengelola kelas
-  const canManageClass = () => isAdmin;
+  }, [refreshKey, isAdmin]);
 
   // Membuka form tambah kelas
   const openCreateForm = () => {
@@ -219,6 +212,10 @@ export default function ClassesPage() {
         method: 'DELETE',
       });
 
+      if (enrollmentClass?.id === item.id) {
+        setEnrollmentClass(null);
+      }
+
       setRefreshKey((prev) => prev + 1);
     } catch (err: unknown) {
       setError(errorMessage(err));
@@ -243,11 +240,9 @@ export default function ClassesPage() {
           request<Enrollment[]>(
             `/classes/${item.id}/enrollments`,
           ),
-          request<Student[]>('/users/lookup', {
-            query: {
-              role: 'STUDENT',
-            },
-          }),
+          request<Student[]>(
+            `/enrollments/class/${item.id}/available-students`,
+          ),
         ]);
 
       setEnrollments(enrollmentRes.data ?? []);
@@ -765,7 +760,7 @@ export default function ClassesPage() {
                   )}
 
                   {/* Tombol edit dan hapus hanya ADMIN */}
-                  {isAdmin && canManageClass() && (
+                  {isAdmin && (
                     <>
                       <button
                         type="button"

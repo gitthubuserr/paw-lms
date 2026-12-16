@@ -148,7 +148,7 @@ export class EnrollmentsService {
       orderBy: { enrolledAt: 'asc' },
       include: {
         student: {
-          select: { id: true, name: true, email: true },
+          select: { id: true, name: true, email: true, identityNumber: true },
         },
       },
     });
@@ -207,7 +207,7 @@ export class EnrollmentsService {
         isActive: true,
         id: { notIn: enrolledIds },
       },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, identityNumber: true },
       orderBy: { name: 'asc' },
     });
   }
