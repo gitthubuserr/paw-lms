@@ -9,15 +9,18 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-
+import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { CurrentUser, Roles } from '../common';
+import { ACCESS_COOKIE, CurrentUser, Roles } from '../common';
 import type { SafeUser } from '../common';
-
 import { ClassesService } from './classes.service';
 import { CreateClassDto } from './dto/create-class.dto';
+import { EnrollStudentsDto } from './dto/enroll-students.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
 
+@ApiTags('Classes')
+@ApiBearerAuth()
+@ApiCookieAuth(ACCESS_COOKIE)
 @Controller('classes')
 export class ClassesController {
   constructor(
@@ -77,12 +80,9 @@ export class ClassesController {
   @Roles(Role.ADMIN)
   enrollStudents(
     @Param('id', ParseIntPipe) id: number,
-    @Body() body: { studentIds: number[] },
+    @Body() dto: EnrollStudentsDto,
   ) {
-    return this.classesService.enrollStudents(
-      id,
-      body.studentIds,
-    );
+    return this.classesService.enrollStudents(id, dto.studentIds);
   }
 
   @Delete(':id/enrollments/:studentId')
