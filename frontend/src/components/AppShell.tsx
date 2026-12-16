@@ -3,10 +3,10 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ReactNode, useEffect } from 'react';
-import { APP_NAME } from '@/lib/config';
 import { NAV_ITEMS } from '@/lib/navigation';
-import { ROLE_LABEL } from '@/lib/types';
+import { ROLE_LABEL, roleHome } from '@/lib/types';
 import { useAuth } from './AuthProvider';
+import { BrandLogo } from './BrandLogo';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, loading, logout } = useAuth();
@@ -20,7 +20,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (loading || !user) {
     return (
       <div className="splash" role="status" aria-live="polite">
-        Memuat sesi Anda...
+        <div className="splash-inner">
+          <BrandLogo variant="mark" surface="light" />
+          <span>Memuat sesi Anda...</span>
+        </div>
       </div>
     );
   }
@@ -30,7 +33,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand">{APP_NAME}</div>
+        <Link
+          href={roleHome(user.role)}
+          className="sidebar-brand"
+          aria-label="PAW LMS - Beranda"
+        >
+          <BrandLogo variant="compact" surface="dark" />
+        </Link>
         <nav aria-label="Menu utama">
           {items.map((item) => {
             const href = typeof item.href === 'function' ? item.href(user.role) : item.href;

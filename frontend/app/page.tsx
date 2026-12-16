@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { useAuth } from '@/components/AuthProvider';
+import { BrandLogo } from '@/components/BrandLogo';
 import { roleHome } from '@/lib/types';
 
 /** Beranda root diarahkan ke dashboard sesuai peran pengguna yang sedang login. */
@@ -18,7 +19,10 @@ export default function HomePage() {
 
   return (
     <div className="splash" role="status" aria-live="polite">
-      Mengarahkan ke beranda Anda...
+      <div className="splash-inner">
+        <BrandLogo variant="mark" surface="light" />
+        <span>Mengarahkan ke beranda Anda...</span>
+      </div>
     </div>
   );
 }

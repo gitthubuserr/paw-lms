@@ -7,6 +7,7 @@ import {
   Public_Sans,
 } from 'next/font/google';
 import { AuthProvider } from '@/components/AuthProvider';
+import { BrandLogo } from '@/components/BrandLogo';
 import { APP_NAME } from '@/lib/config';
 import './globals.css';
 
@@ -52,7 +53,10 @@ export default function RootLayout({
         <Suspense
           fallback={
             <div className="splash" role="status" aria-live="polite">
-              Memeriksa autentikasi...
+              <div className="splash-inner">
+                <BrandLogo variant="mark" surface="light" />
+                <span>Memeriksa autentikasi...</span>
+              </div>
             </div>
           }
         >

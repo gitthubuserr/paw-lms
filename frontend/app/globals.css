@@ -142,6 +142,29 @@
 .auth-panel h1 { font-size: 2.4rem; margin: 1rem 0; color: #fff; }
 .auth-panel p { color: rgba(255, 255, 255, 0.8); margin: 0; }
 .brand { font-family: var(--font-display), sans-serif; font-weight: 700; font-size: 1.15rem; }
+.brand-logo { display: inline-flex; align-items: center; }
+.brand-logo-full { justify-content: center; }
+.brand-logo-compact { gap: 0.7rem; }
+.brand-logo-mark { justify-content: center; }
+.brand-img { display: block; height: auto; }
+.brand-img-light { display: block; height: auto; mix-blend-mode: multiply; }
+.brand-badge-dark {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #ffffff; border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+.brand-badge-compact { padding: 0.25rem; border-radius: 9px; flex-shrink: 0; }
+.brand-badge-mark { padding: 0.45rem; border-radius: 12px; }
+.brand-badge-full { padding: 0.9rem 1rem; border-radius: 14px; }
+.brand-badge-light { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.brand-text { display: grid; line-height: 1.15; }
+.brand-name { font-family: var(--font-display), sans-serif; font-weight: 700; font-size: 1.1rem; letter-spacing: -0.01em; }
+.brand-sub { font-size: 0.7rem; opacity: 0.75; font-weight: 500; }
+.brand-surface-dark .brand-name,
+.brand-surface-dark .brand-sub { color: #ffffff; }
+.brand-surface-light .brand-name { color: var(--pine); }
+.brand-surface-light .brand-sub { color: var(--muted); }
+.auth-brand { display: flex; justify-content: center; margin-bottom: 1.25rem; }
 .auth-form { display: flex; align-items: center; justify-content: center; padding: 2rem; background: var(--paper); }
 .auth-card { width: 100%; max-width: 24rem; }
 .auth-card .muted.small { margin-top: 1.25rem; }
@@ -149,6 +172,8 @@
 /* ---------- kerangka aplikasi ---------- */
 .shell { display: grid; grid-template-columns: 15rem 1fr; min-height: 100vh; }
 .sidebar { background: var(--pine); color: #fff; padding: 1.5rem 1rem; display: flex; flex-direction: column; gap: 1.5rem; position: sticky; top: 0; height: 100vh; }
+.sidebar a.sidebar-brand { color: #fff; text-decoration: none; display: inline-flex; align-items: center; padding: 0.2rem 0.25rem; border-radius: var(--radius); }
+.sidebar a.sidebar-brand:hover { background: rgba(255, 255, 255, 0.08); }
 .sidebar nav { display: grid; gap: 0.25rem; flex: 1; align-content: start; }
 .sidebar a.nav-link { color: rgba(255, 255, 255, 0.82); text-decoration: none; padding: 0.55rem 0.75rem; border-radius: var(--radius); border-left: 3px solid transparent; }
 .sidebar a.nav-link:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
@@ -159,6 +184,7 @@
 .who-role { color: rgba(255, 255, 255, 0.7); font-size: 0.85rem; }
 .content { padding: 2rem; max-width: 72rem; width: 100%; }
 .splash { min-height: 100vh; display: grid; place-items: center; color: var(--muted); }
+.splash-inner { display: grid; justify-items: center; gap: 0.75rem; text-align: center; }
 
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
 .page-head h1 { margin: 0; }
