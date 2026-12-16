@@ -13,6 +13,21 @@ interface Lecturer {
   role?: string;
 }
 
+interface Student {
+  id: number;
+  name: string;
+  email: string;
+  identityNumber?: string | null;
+}
+
+interface Enrollment {
+  id: number;
+  studentId: number;
+  classId: number;
+  enrolledAt: string;
+  student: Student;
+}
+
 interface ClassItem {
   id: number;
   name: string;
@@ -40,9 +55,9 @@ export default function ClassesPage() {
 
   // Pencarian dan filter
   const [searchQuery, setSearchQuery] = useState('');
-  const [lecturerFilter, setLecturerFilter] = useState<string>('ALL');
+  const [lecturerFilter, setLecturerFilter] = useState('ALL');
 
-  // Form tambah dan edit
+  // Form tambah dan edit kelas
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState('');
@@ -50,51 +65,71 @@ export default function ClassesPage() {
   const [lecturerId, setLecturerId] = useState<number | ''>('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Pengelolaan peserta kelas
+  const [enrollmentClass, setEnrollmentClass] =
+    useState<ClassItem | null>(null);
+
+  const [enrollments, setEnrollments] =
+    useState<Enrollment[]>([]);
+
+  const [students, setStudents] = useState<Student[]>([]);
+  const [selectedStudents, setSelectedStudents] =
+    useState<number[]>([]);
+
+  const [studentSearch, setStudentSearch] = useState('');
+  const [enrollmentLoading, setEnrollmentLoading] =
+    useState(false);
+
+  const [enrollmentSubmitting, setEnrollmentSubmitting] =
+    useState(false);
+
   const [refreshKey, setRefreshKey] = useState(0);
 
+  // Mengambil data kelas dan dosen
+  useEffect(() => {
+    let ignore = false;
 
-// Mengambil data kelas
-useEffect(() => {
-  let ignore = false;
+    async function loadClasses() {
+      setLoading(true);
 
-  async function loadClasses() {
-    setLoading(true);
+      try {
+        const classesPromise =
+          request<ClassItem[]>('/classes');
 
-    try {
-      const classesPromise = request<ClassItem[]>('/classes');
-
-      const lecturersPromise =
-        user?.role === 'ADMIN'
+        const lecturersPromise = isAdmin
           ? request<Lecturer[]>('/classes/lecturers')
-          : Promise.resolve({ data: [] as Lecturer[] });
+          : Promise.resolve({
+              data: [] as Lecturer[],
+            });
 
-      const [classesRes, lecturersRes] = await Promise.all([
-        classesPromise,
-        lecturersPromise,
-      ]);
+        const [classesRes, lecturersRes] =
+          await Promise.all([
+            classesPromise,
+            lecturersPromise,
+          ]);
 
-      if (ignore) return;
+        if (ignore) return;
 
-      setClasses(classesRes.data ?? []);
-      setLecturers(lecturersRes.data ?? []);
-      setError('');
-    } catch (err: unknown) {
-      if (!ignore) {
-        setError(errorMessage(err));
-      }
-    } finally {
-      if (!ignore) {
-        setLoading(false);
+        setClasses(classesRes.data ?? []);
+        setLecturers(lecturersRes.data ?? []);
+        setError('');
+      } catch (err: unknown) {
+        if (!ignore) {
+          setError(errorMessage(err));
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false);
+        }
       }
     }
-  }
 
-  void loadClasses();
+    void loadClasses();
 
-  return () => {
-    ignore = true;
-  };
-}, [refreshKey, user?.role]);
+    return () => {
+      ignore = true;
+    };
+  }, [refreshKey, user?.role]);
 
   // Hak akses pengelolaan kelas
   const canManageClass = (item: ClassItem) =>
@@ -176,7 +211,7 @@ useEffect(() => {
     if (!canManageClass(item)) return;
 
     const confirmed = window.confirm(
-      `Yakin ingin menghapus kelas "${item.name}"?\n\nPERINGATAN: Seluruh peserta, materi, tugas, dan nilai di dalam kelas ini akan ikut terhapus permanen.`,
+      `Yakin ingin menghapus kelas "${item.name}"?\n\nSeluruh peserta, materi, tugas, dan nilai akan ikut terhapus permanen.`,
     );
 
     if (!confirmed) return;
@@ -194,9 +229,108 @@ useEffect(() => {
     }
   };
 
-  // Filter kelas berdasarkan role, pencarian, dan dosen
+  // Membuka pengelolaan mahasiswa
+  const openEnrollment = async (item: ClassItem) => {
+    if (!isAdmin) return;
+
+    setEnrollmentClass(item);
+    setEnrollments([]);
+    setStudents([]);
+    setSelectedStudents([]);
+    setStudentSearch('');
+    setEnrollmentLoading(true);
+    setError('');
+
+    try {
+      const [enrollmentRes, studentRes] =
+        await Promise.all([
+          request<Enrollment[]>(
+            `/classes/${item.id}/enrollments`,
+          ),
+          request<Student[]>('/users/lookup', {
+            query: {
+              role: 'STUDENT',
+            },
+          }),
+        ]);
+
+      setEnrollments(enrollmentRes.data ?? []);
+      setStudents(studentRes.data ?? []);
+    } catch (err: unknown) {
+      setError(errorMessage(err));
+    } finally {
+      setEnrollmentLoading(false);
+    }
+  };
+
+  // Memilih mahasiswa
+  const toggleStudent = (studentId: number) => {
+    setSelectedStudents((prev) =>
+      prev.includes(studentId)
+        ? prev.filter((id) => id !== studentId)
+        : [...prev, studentId],
+    );
+  };
+
+  // Mendaftarkan mahasiswa
+  const handleEnroll = async () => {
+    if (!isAdmin || !enrollmentClass) return;
+    if (selectedStudents.length === 0) return;
+
+    setEnrollmentSubmitting(true);
+    setError('');
+
+    try {
+      await request(
+        `/classes/${enrollmentClass.id}/enrollments`,
+        {
+          method: 'POST',
+          body: {
+            studentIds: selectedStudents,
+          },
+        },
+      );
+
+      await openEnrollment(enrollmentClass);
+      setRefreshKey((prev) => prev + 1);
+    } catch (err: unknown) {
+      setError(errorMessage(err));
+    } finally {
+      setEnrollmentSubmitting(false);
+    }
+  };
+
+  // Mengeluarkan mahasiswa dari kelas
+  const handleRemoveStudent = async (
+    enrollment: Enrollment,
+  ) => {
+    if (!isAdmin || !enrollmentClass) return;
+
+    const confirmed = window.confirm(
+      `Keluarkan ${enrollment.student.name} dari kelas ${enrollmentClass.name}?`,
+    );
+
+    if (!confirmed) return;
+
+    setError('');
+
+    try {
+      await request(
+        `/classes/${enrollmentClass.id}/enrollments/${enrollment.studentId}`,
+        {
+          method: 'DELETE',
+        },
+      );
+
+      await openEnrollment(enrollmentClass);
+      setRefreshKey((prev) => prev + 1);
+    } catch (err: unknown) {
+      setError(errorMessage(err));
+    }
+  };
+
+  // Filter kelas
   const filteredClasses = classes.filter((item) => {
-    // Dosen hanya boleh melihat kelas yang diampunya
     if (
       isLecturer &&
       item.lecturerId !== user?.id
@@ -213,7 +347,6 @@ useEffect(() => {
         item.description.toLowerCase().includes(query)
       );
 
-    // Filter dosen hanya berlaku untuk admin
     const matchesLecturer =
       !isAdmin ||
       lecturerFilter === 'ALL' ||
@@ -226,17 +359,38 @@ useEffect(() => {
     searchQuery.trim() !== '' ||
     (isAdmin && lecturerFilter !== 'ALL');
 
+  // Filter mahasiswa
+  const enrolledIds = enrollments.map(
+    (item) => item.studentId,
+  );
+
+  const availableStudents = students.filter((student) => {
+    const query = studentSearch.toLowerCase().trim();
+
+    const matchesSearch =
+      student.name.toLowerCase().includes(query) ||
+      student.email.toLowerCase().includes(query) ||
+      (student.identityNumber ?? '')
+        .toLowerCase()
+        .includes(query);
+
+    return (
+      matchesSearch &&
+      !enrolledIds.includes(student.id)
+    );
+  });
+
   return (
     <div className="space-y-6">
 
-      {/* Header halaman */}
+      {/* Header */}
       <div className="page-head">
         <div>
           {isAdmin ? (
             <>
               <h1>Daftar Kelas</h1>
               <p className="muted">
-                Kelola daftar mata kuliah dan dosen pengampu.
+                Kelola mata kuliah, dosen, dan peserta kelas.
               </p>
             </>
           ) : isLecturer ? (
@@ -267,14 +421,14 @@ useEffect(() => {
         )}
       </div>
 
-      {/* Pesan error */}
+      {/* Error */}
       {error && (
         <div className="notice notice-danger" role="alert">
           {error}
         </div>
       )}
 
-      {/* Form tambah dan edit */}
+      {/* Form kelas */}
       {isFormOpen && (canCreate || editingId !== null) && (
         <form
           onSubmit={handleSubmit}
@@ -303,8 +457,7 @@ useEffect(() => {
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Deskripsi singkat mata kuliah (opsional)"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+              placeholder="Deskripsi singkat mata kuliah"
             />
           </label>
 
@@ -318,17 +471,14 @@ useEffect(() => {
                   setLecturerId(
                     e.target.value
                       ? Number(e.target.value)
-                      : ''
+                      : '',
                   )
                 }
               >
                 <option value="">-- Pilih Dosen --</option>
 
                 {lecturers.map((dosen) => (
-                  <option
-                    key={dosen.id}
-                    value={dosen.id}
-                  >
+                  <option key={dosen.id} value={dosen.id}>
                     {dosen.name} ({dosen.email})
                   </option>
                 ))}
@@ -356,7 +506,147 @@ useEffect(() => {
         </form>
       )}
 
-      {/* Pencarian dan filter */}
+      {/* Modal pengelolaan peserta */}
+      {enrollmentClass && isAdmin && (
+        <div className="panel space-y-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold">
+                Kelola Peserta Kelas
+              </h2>
+              <p className="muted">
+                {enrollmentClass.name}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setEnrollmentClass(null)}
+              className="btn"
+            >
+              Tutup
+            </button>
+          </div>
+
+          {enrollmentLoading ? (
+            <p className="muted">
+              Memuat data mahasiswa...
+            </p>
+          ) : (
+            <>
+              {/* Mahasiswa yang sudah terdaftar */}
+              <div className="space-y-3">
+                <h3 className="font-semibold">
+                  Mahasiswa Terdaftar ({enrollments.length})
+                </h3>
+
+                {enrollments.length === 0 ? (
+                  <p className="muted">
+                    Belum ada mahasiswa yang terdaftar.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {enrollments.map((enrollment) => (
+                      <div
+                        key={enrollment.id}
+                        className="flex items-center justify-between gap-3 rounded-lg border p-3"
+                      >
+                        <div>
+                          <p className="font-medium">
+                            {enrollment.student.name}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {enrollment.student.email}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleRemoveStudent(enrollment)
+                          }
+                          className="link-btn danger"
+                        >
+                          Keluarkan
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t pt-4 space-y-3">
+                <h3 className="font-semibold">
+                  Tambahkan Mahasiswa
+                </h3>
+
+                <input
+                  type="text"
+                  value={studentSearch}
+                  onChange={(e) =>
+                    setStudentSearch(e.target.value)
+                  }
+                  placeholder="Cari nama, email, atau NIM..."
+                  className="w-full"
+                />
+
+                <div className="max-h-64 space-y-2 overflow-y-auto">
+                  {availableStudents.length === 0 ? (
+                    <p className="muted">
+                      Tidak ada mahasiswa yang tersedia.
+                    </p>
+                  ) : (
+                    availableStudents.map((student) => (
+                      <label
+                        key={student.id}
+                        className="flex cursor-pointer items-center gap-3 rounded-lg border p-3"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedStudents.includes(
+                            student.id,
+                          )}
+                          onChange={() =>
+                            toggleStudent(student.id)
+                          }
+                        />
+
+                        <div>
+                          <p className="font-medium">
+                            {student.name}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {student.email}
+                            {student.identityNumber
+                              ? ` • ${student.identityNumber}`
+                              : ''}
+                          </p>
+                        </div>
+                      </label>
+                    ))
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleEnroll}
+                  disabled={
+                    enrollmentSubmitting ||
+                    selectedStudents.length === 0
+                  }
+                  className="btn btn-primary w-full"
+                >
+                  {enrollmentSubmitting
+                    ? 'Mendaftarkan...'
+                    : `Daftarkan ${selectedStudents.length} Mahasiswa`}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Pencarian dan filter kelas */}
       <div className="panel flex flex-col gap-3 sm:flex-row sm:items-center">
         <input
           type="text"
@@ -366,7 +656,6 @@ useEffect(() => {
           className="flex-1"
         />
 
-        {/* Dropdown filter hanya untuk admin */}
         {isAdmin && (
           <select
             value={lecturerFilter}
@@ -404,7 +693,7 @@ useEffect(() => {
         )}
       </div>
 
-      {/* Daftar mata kuliah */}
+      {/* Daftar kelas */}
       {loading ? (
         <p className="muted">
           Memuat data mata kuliah...
@@ -419,7 +708,7 @@ useEffect(() => {
 
           {canCreate && !isFiltering && (
             <p>
-              Klik tombol &quot;Tambah Kelas&quot; untuk melanjutkan.
+              Klik tombol Tambah Kelas untuk melanjutkan.
             </p>
           )}
         </div>
@@ -452,7 +741,7 @@ useEffect(() => {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-600">
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <span>
                     {item._count?.enrollments ?? 0} Mahasiswa
                   </span>
@@ -466,25 +755,37 @@ useEffect(() => {
                   </span>
                 </div>
 
-                {canManageClass(item) && (
-                  <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {isAdmin && (
                     <button
                       type="button"
-                      onClick={() => openEditForm(item)}
+                      onClick={() => openEnrollment(item)}
                       className="link-btn"
                     >
-                      Edit
+                      Kelola Mahasiswa
                     </button>
+                  )}
 
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(item)}
-                      className="link-btn danger"
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                )}
+                  {canManageClass(item) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(item)}
+                        className="link-btn"
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item)}
+                        className="link-btn danger"
+                      >
+                        Hapus
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           ))}
