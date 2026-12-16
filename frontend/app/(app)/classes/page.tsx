@@ -1,6 +1,6 @@
 'use client';
 
-import { Plus } from 'lucide-react';
+import { Plus, UserPlus, Users, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -15,6 +15,21 @@ interface Lecturer {
   name: string;
   email: string;
   role?: string;
+}
+
+interface Student {
+  id: number;
+  name: string;
+  email: string;
+  identityNumber?: string | null;
+}
+
+interface Enrollment {
+  id: number;
+  studentId: number;
+  classId: number;
+  enrolledAt: string;
+  student: Student;
 }
 
 interface ClassItem {
@@ -35,7 +50,6 @@ export default function ClassesPage() {
 
   const isAdmin = user?.role === 'ADMIN';
   const isLecturer = user?.role === 'LECTURER';
-  const canCreate = isAdmin;
 
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [lecturers, setLecturers] = useState<Lecturer[]>([]);
@@ -46,7 +60,7 @@ export default function ClassesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [lecturerFilter, setLecturerFilter] = useState<string>('ALL');
 
-  // Form tambah dan edit
+  // Form tambah dan edit kelas (ADMIN)
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState('');
@@ -54,13 +68,24 @@ export default function ClassesPage() {
   const [lecturerId, setLecturerId] = useState<number | ''>('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Modal konfirmasi hapus
+  // Pengelolaan peserta kelas (ADMIN)
+  const [enrollmentClass, setEnrollmentClass] = useState<ClassItem | null>(null);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [selectedStudents, setSelectedStudents] = useState<number[]>([]);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [enrollmentLoading, setEnrollmentLoading] = useState(false);
+  const [enrollmentSubmitting, setEnrollmentSubmitting] = useState(false);
+
+  // Modal konfirmasi hapus kelas & keluarkan mahasiswa
   const [deletingClass, setDeletingClass] = useState<ClassItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [removingEnrollment, setRemovingEnrollment] = useState<Enrollment | null>(null);
+  const [removingStudent, setRemovingStudent] = useState(false);
 
   const [refreshKey, setRefreshKey] = useState(0);
 
-  // Mengambil data kelas
+  // Mengambil data kelas dan dosen
   useEffect(() => {
     let ignore = false;
 
@@ -69,11 +94,9 @@ export default function ClassesPage() {
 
       try {
         const classesPromise = request<ClassItem[]>('/classes');
-
-        const lecturersPromise =
-          user?.role === 'ADMIN'
-            ? request<Lecturer[]>('/classes/lecturers')
-            : Promise.resolve({ data: [] as Lecturer[] });
+        const lecturersPromise = isAdmin
+          ? request<Lecturer[]>('/classes/lecturers')
+          : Promise.resolve({ data: [] as Lecturer[] });
 
         const [classesRes, lecturersRes] = await Promise.all([
           classesPromise,
@@ -101,13 +124,10 @@ export default function ClassesPage() {
     return () => {
       ignore = true;
     };
-  }, [refreshKey, user?.role]);
-
-  const canManageClass = (item: ClassItem) =>
-    isAdmin || (isLecturer && item.lecturerId === user?.id);
+  }, [refreshKey, isAdmin]);
 
   const openCreateForm = () => {
-    if (!canCreate) return;
+    if (!isAdmin) return;
 
     setEditingId(null);
     setName('');
@@ -118,7 +138,7 @@ export default function ClassesPage() {
   };
 
   const openEditForm = (item: ClassItem) => {
-    if (!canManageClass(item)) return;
+    if (!isAdmin) return;
 
     setEditingId(item.id);
     setName(item.name);
@@ -131,26 +151,19 @@ export default function ClassesPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!isAdmin) return;
     if (!name.trim()) return;
-    if (!editingId && !canCreate) return;
-    if (isAdmin && !lecturerId) return;
+    if (!lecturerId) return;
 
     setSubmitting(true);
     setError('');
 
     try {
-      const payload: {
-        name: string;
-        description: string;
-        lecturerId?: number;
-      } = {
+      const payload = {
         name: name.trim(),
         description: description.trim(),
+        lecturerId: Number(lecturerId),
       };
-
-      if (isAdmin && lecturerId) {
-        payload.lecturerId = Number(lecturerId);
-      }
 
       if (editingId) {
         await request(`/classes/${editingId}`, {
@@ -178,7 +191,7 @@ export default function ClassesPage() {
   };
 
   const confirmDelete = async () => {
-    if (!deletingClass) return;
+    if (!isAdmin || !deletingClass) return;
 
     setDeleting(true);
     setError('');
@@ -188,18 +201,118 @@ export default function ClassesPage() {
         method: 'DELETE',
       });
       toast.success(`Kelas "${deletingClass.name}" berhasil dihapus.`);
+      if (enrollmentClass?.id === deletingClass.id) {
+        setEnrollmentClass(null);
+      }
       setDeletingClass(null);
       setRefreshKey((prev) => prev + 1);
     } catch (err: unknown) {
       const msg = errorMessage(err);
       setError(msg);
       toast.error(msg);
-      setDeletingClass(null);
     } finally {
       setDeleting(false);
     }
   };
 
+  const openEnrollment = async (item: ClassItem) => {
+    if (!isAdmin) return;
+
+    setEnrollmentClass(item);
+    setEnrollments([]);
+    setStudents([]);
+    setSelectedStudents([]);
+    setStudentSearch('');
+    setEnrollmentLoading(true);
+    setError('');
+
+    try {
+      const [enrollmentRes, studentRes] = await Promise.all([
+        request<Enrollment[]>(`/classes/${item.id}/enrollments`),
+        request<Student[]>(`/enrollments/class/${item.id}/available-students`),
+      ]);
+
+      setEnrollments(enrollmentRes.data ?? []);
+      setStudents(studentRes.data ?? []);
+    } catch (err: unknown) {
+      const msg = errorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setEnrollmentLoading(false);
+    }
+  };
+
+  const toggleStudent = (studentId: number) => {
+    if (!isAdmin) return;
+
+    setSelectedStudents((prev) =>
+      prev.includes(studentId)
+        ? prev.filter((id) => id !== studentId)
+        : [...prev, studentId],
+    );
+  };
+
+  const handleEnroll = async () => {
+    if (!isAdmin || !enrollmentClass) return;
+    if (selectedStudents.length === 0) return;
+
+    const count = selectedStudents.length;
+    setEnrollmentSubmitting(true);
+    setError('');
+
+    try {
+      await request(`/classes/${enrollmentClass.id}/enrollments`, {
+        method: 'POST',
+        body: {
+          studentIds: selectedStudents,
+        },
+      });
+
+      toast.success(
+        `${count} mahasiswa berhasil didaftarkan ke "${enrollmentClass.name}".`,
+      );
+      await openEnrollment(enrollmentClass);
+      setRefreshKey((prev) => prev + 1);
+    } catch (err: unknown) {
+      const msg = errorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setEnrollmentSubmitting(false);
+    }
+  };
+
+  const confirmRemoveStudent = async () => {
+    if (!isAdmin || !enrollmentClass || !removingEnrollment) return;
+
+    setRemovingStudent(true);
+    setError('');
+
+    try {
+      await request(
+        `/classes/${enrollmentClass.id}/enrollments/${removingEnrollment.studentId}`,
+        {
+          method: 'DELETE',
+        },
+      );
+
+      toast.success(
+        `${removingEnrollment.student.name} dikeluarkan dari "${enrollmentClass.name}".`,
+      );
+      setRemovingEnrollment(null);
+      await openEnrollment(enrollmentClass);
+      setRefreshKey((prev) => prev + 1);
+    } catch (err: unknown) {
+      const msg = errorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setRemovingStudent(false);
+    }
+  };
+
+  // Filter kelas
   const filteredClasses = classes.filter((item) => {
     if (isLecturer && item.lecturerId !== user?.id) {
       return false;
@@ -224,16 +337,30 @@ export default function ClassesPage() {
   const isFiltering =
     searchQuery.trim() !== '' || (isAdmin && lecturerFilter !== 'ALL');
 
+  // Filter mahasiswa kandidat
+  const enrolledIds = enrollments.map((item) => item.studentId);
+
+  const availableStudents = students.filter((student) => {
+    const query = studentSearch.toLowerCase().trim();
+
+    const matchesSearch =
+      student.name.toLowerCase().includes(query) ||
+      student.email.toLowerCase().includes(query) ||
+      (student.identityNumber ?? '').toLowerCase().includes(query);
+
+    return matchesSearch && !enrolledIds.includes(student.id);
+  });
+
   return (
     <div className="space-y-6">
-      {/* Header halaman */}
+      {/* Header */}
       <div className="page-head">
         <div>
           {isAdmin ? (
             <>
               <h1>Daftar Kelas</h1>
               <p className="muted">
-                Kelola daftar mata kuliah dan dosen pengampu.
+                Kelola mata kuliah, dosen, dan peserta kelas.
               </p>
             </>
           ) : isLecturer ? (
@@ -253,34 +380,36 @@ export default function ClassesPage() {
           )}
         </div>
 
-        {canCreate && (
+        {isAdmin && (
           <button
             type="button"
             onClick={openCreateForm}
             className="btn btn-primary"
           >
-            <Plus size={16} aria-hidden="true" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Tambah Kelas</span>
           </button>
         )}
       </div>
 
+      {/* Error */}
       {error && (
         <div className="notice notice-danger" role="alert">
           {error}
         </div>
       )}
 
-      {/* Form tambah dan edit dengan AnimatePresence */}
+      {/* Form kelas hanya untuk ADMIN */}
       <AnimatePresence initial={false}>
-        {isFormOpen && (canCreate || editingId !== null) && (
+        {isAdmin && isFormOpen && (
           <motion.form
+            key="class-form"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
             onSubmit={handleSubmit}
-            className="panel space-y-4 overflow-hidden"
-            initial={{ opacity: 0, height: 0, y: -8 }}
-            animate={{ opacity: 1, height: 'auto', y: 0 }}
-            exit={{ opacity: 0, height: 0, y: -8 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className="panel space-y-4"
           >
             <h2>{editingId ? 'Edit Informasi Kelas' : 'Buat Kelas Baru'}</h2>
 
@@ -301,30 +430,27 @@ export default function ClassesPage() {
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Deskripsi singkat mata kuliah (opsional)"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+                placeholder="Deskripsi singkat mata kuliah"
               />
             </label>
 
-            {isAdmin && (
-              <label className="field">
-                <span>Dosen Pengampu *</span>
-                <select
-                  required
-                  value={lecturerId}
-                  onChange={(e) =>
-                    setLecturerId(e.target.value ? Number(e.target.value) : '')
-                  }
-                >
-                  <option value="">-- Pilih Dosen --</option>
-                  {lecturers.map((dosen) => (
-                    <option key={dosen.id} value={dosen.id}>
-                      {dosen.name} ({dosen.email})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+            <label className="field">
+              <span>Dosen Pengampu *</span>
+              <select
+                required
+                value={lecturerId}
+                onChange={(e) =>
+                  setLecturerId(e.target.value ? Number(e.target.value) : '')
+                }
+              >
+                <option value="">-- Pilih Dosen --</option>
+                {lecturers.map((dosen) => (
+                  <option key={dosen.id} value={dosen.id}>
+                    {dosen.name} ({dosen.email})
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <div className="flex justify-end gap-2 pt-2">
               <button
@@ -344,6 +470,148 @@ export default function ClassesPage() {
               </button>
             </div>
           </motion.form>
+        )}
+      </AnimatePresence>
+
+      {/* Panel pengelolaan peserta hanya untuk ADMIN */}
+      <AnimatePresence initial={false}>
+        {enrollmentClass && isAdmin && (
+          <motion.div
+            key={`enrollment-panel-${enrollmentClass.id}`}
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
+            className="panel space-y-5"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Users
+                  className="h-5 w-5 text-[#0f3d33]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h2 className="text-lg font-bold">Kelola Peserta Kelas</h2>
+                  <p className="muted">{enrollmentClass.name}</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setEnrollmentClass(null)}
+                className="btn"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                <span>Tutup</span>
+              </button>
+            </div>
+
+            {enrollmentLoading ? (
+              <p className="muted">Memuat data mahasiswa...</p>
+            ) : (
+              <>
+                <div className="space-y-3">
+                  <h3 className="font-semibold">
+                    Mahasiswa Terdaftar ({enrollments.length})
+                  </h3>
+
+                  {enrollments.length === 0 ? (
+                    <p className="muted">
+                      Belum ada mahasiswa yang terdaftar.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {enrollments.map((enrollment) => (
+                        <div
+                          key={enrollment.id}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3"
+                        >
+                          <div>
+                            <p className="font-medium">
+                              {enrollment.student.name}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {enrollment.student.email}
+                              {enrollment.student.identityNumber
+                                ? ` • ${enrollment.student.identityNumber}`
+                                : ''}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setRemovingEnrollment(enrollment)}
+                            className="link-btn danger"
+                          >
+                            Keluarkan
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-3 border-t border-slate-200 pt-4">
+                  <h3 className="font-semibold">Tambahkan Mahasiswa</h3>
+
+                  <input
+                    type="text"
+                    value={studentSearch}
+                    onChange={(e) => setStudentSearch(e.target.value)}
+                    placeholder="Cari nama, email, atau NIM..."
+                    className="w-full"
+                  />
+
+                  <div className="max-h-64 space-y-2 overflow-y-auto">
+                    {availableStudents.length === 0 ? (
+                      <p className="muted">
+                        Tidak ada mahasiswa yang tersedia.
+                      </p>
+                    ) : (
+                      availableStudents.map((student) => (
+                        <label
+                          key={student.id}
+                          className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 transition hover:border-[#0f3d33]/40 hover:bg-slate-50/70"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedStudents.includes(student.id)}
+                            onChange={() => toggleStudent(student.id)}
+                          />
+
+                          <div>
+                            <p className="font-medium">{student.name}</p>
+                            <p className="text-xs text-slate-500">
+                              {student.email}
+                              {student.identityNumber
+                                ? ` • ${student.identityNumber}`
+                                : ''}
+                            </p>
+                          </div>
+                        </label>
+                      ))
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleEnroll}
+                    disabled={
+                      enrollmentSubmitting || selectedStudents.length === 0
+                    }
+                    className="btn btn-primary w-full"
+                  >
+                    <UserPlus className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {enrollmentSubmitting
+                        ? 'Mendaftarkan...'
+                        : `Daftarkan ${selectedStudents.length} Mahasiswa`}
+                    </span>
+                  </button>
+                </div>
+              </>
+            )}
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -397,7 +665,7 @@ export default function ClassesPage() {
               ? 'Tidak ada mata kuliah yang sesuai dengan pencarian atau filter.'
               : 'Belum ada mata kuliah.'}
 
-          {canCreate && !isFiltering && (
+          {isAdmin && !isFiltering && (
             <p className="mt-1">
               Klik tombol &quot;Tambah Kelas&quot; untuk melanjutkan.
             </p>
@@ -434,14 +702,22 @@ export default function ClassesPage() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-600">
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <span>{item._count?.enrollments ?? 0} Mahasiswa</span>
                   <span>{item._count?.materials ?? 0} Materi</span>
                   <span>{item._count?.assignments ?? 0} Tugas</span>
                 </div>
 
-                {canManageClass(item) && (
-                  <div className="flex gap-2">
+                {isAdmin && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEnrollment(item)}
+                      className="link-btn"
+                    >
+                      Kelola Mahasiswa
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => openEditForm(item)}
@@ -480,6 +756,23 @@ export default function ClassesPage() {
         loading={deleting}
         onCancel={() => setDeletingClass(null)}
         onConfirm={confirmDelete}
+      />
+
+      <ConfirmModal
+        open={removingEnrollment !== null}
+        variant="danger"
+        title="Keluarkan mahasiswa dari kelas?"
+        description={
+          <>
+            Yakin ingin mengeluarkan{' '}
+            <strong>{removingEnrollment?.student.name}</strong> dari kelas{' '}
+            <strong>{enrollmentClass?.name}</strong>?
+          </>
+        }
+        confirmLabel="Ya, Keluarkan"
+        loading={removingStudent}
+        onCancel={() => setRemovingEnrollment(null)}
+        onConfirm={confirmRemoveStudent}
       />
     </div>
   );

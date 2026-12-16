@@ -102,8 +102,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await authService.logout();
+    } catch (error) {
+      console.error('Gagal menghubungi endpoint logout:', error);
     } finally {
       setUser(null);
+      handlingUnauthorizedRef.current = false;
       router.replace('/login');
     }
   }, [router]);
