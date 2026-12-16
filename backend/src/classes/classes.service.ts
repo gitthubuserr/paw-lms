@@ -21,6 +21,18 @@ export class ClassesService {
   ) {}
 
   // =====================================
+  // VALIDASI ADMIN
+  // =====================================
+
+  private ensureAdmin(actor: ClassActor) {
+    if (actor.role !== 'ADMIN') {
+      throw new ForbiddenException(
+        'Hanya admin yang boleh mengelola mata kuliah',
+      );
+    }
+  }
+
+  // =====================================
   // VALIDASI KELAS
   // =====================================
 
@@ -74,17 +86,17 @@ export class ClassesService {
   }
 
   // =====================================
-  // MEMBUAT KELAS
+  // MEMBUAT KELAS - ADMIN SAJA
   // =====================================
 
   async create(
     createClassDto: CreateClassDto,
     actor: ClassActor,
   ) {
+    this.ensureAdmin(actor);
+
     const lecturerId =
-      actor.role === 'LECTURER'
-        ? actor.id
-        : (createClassDto.lecturerId ?? actor.id);
+      createClassDto.lecturerId ?? actor.id;
 
     await this.validateLecturer(lecturerId);
 
@@ -112,11 +124,18 @@ export class ClassesService {
   }
 
   // =====================================
-  // MENGAMBIL SELURUH KELAS
+  // MENGAMBIL DAFTAR KELAS
   // =====================================
 
-  async findAll() {
+  async findAll(actor: ClassActor) {
     return this.prisma.class.findMany({
+      where:
+        actor.role === 'LECTURER'
+          ? {
+              lecturerId: actor.id,
+            }
+          : undefined,
+
       include: {
         lecturer: {
           select: {
@@ -125,6 +144,7 @@ export class ClassesService {
             email: true,
           },
         },
+
         _count: {
           select: {
             enrollments: true,
@@ -133,6 +153,7 @@ export class ClassesService {
           },
         },
       },
+
       orderBy: {
         createdAt: 'desc',
       },
@@ -151,12 +172,14 @@ export class ClassesService {
         },
         isActive: true,
       },
+
       select: {
         id: true,
         name: true,
         email: true,
         role: true,
       },
+
       orderBy: {
         name: 'asc',
       },
@@ -167,7 +190,6 @@ export class ClassesService {
   // MENGELOLA PENDAFTARAN MAHASISWA
   // =====================================
 
-  // Mengambil mahasiswa yang terdaftar dalam kelas
   async getEnrollments(classId: number) {
     await this.findClassOrThrow(classId);
 
@@ -175,6 +197,7 @@ export class ClassesService {
       where: {
         classId,
       },
+
       include: {
         student: {
           select: {
@@ -185,13 +208,13 @@ export class ClassesService {
           },
         },
       },
+
       orderBy: {
         enrolledAt: 'desc',
       },
     });
   }
 
-  // Mendaftarkan beberapa mahasiswa sekaligus
   async enrollStudents(
     classId: number,
     studentIds: number[],
@@ -212,10 +235,8 @@ export class ClassesService {
       );
     }
 
-    // Menghilangkan ID duplikat
     const uniqueIds = [...new Set(studentIds)];
 
-    // Validasi mahasiswa
     const students = await this.prisma.user.findMany({
       where: {
         id: {
@@ -224,6 +245,7 @@ export class ClassesService {
         role: 'STUDENT',
         isActive: true,
       },
+
       select: {
         id: true,
       },
@@ -235,7 +257,6 @@ export class ClassesService {
       );
     }
 
-    // Menyimpan pendaftaran
     await this.prisma.enrollment.createMany({
       data: uniqueIds.map((studentId) => ({
         classId,
@@ -247,7 +268,6 @@ export class ClassesService {
     return this.getEnrollments(classId);
   }
 
-  // Mengeluarkan mahasiswa dari kelas
   async removeStudent(
     classId: number,
     studentId: number,
@@ -295,6 +315,7 @@ export class ClassesService {
   ) {
     const kelas = await this.prisma.class.findUnique({
       where: { id },
+
       include: {
         lecturer: {
           select: {
@@ -303,6 +324,7 @@ export class ClassesService {
             email: true,
           },
         },
+
         enrollments: {
           include: {
             student: {
@@ -314,6 +336,7 @@ export class ClassesService {
             },
           },
         },
+
         materials: true,
         assignments: true,
       },
@@ -356,7 +379,7 @@ export class ClassesService {
   }
 
   // =====================================
-  // MENGUBAH KELAS
+  // MENGUBAH KELAS - ADMIN SAJA
   // =====================================
 
   async update(
@@ -364,26 +387,10 @@ export class ClassesService {
     updateClassDto: UpdateClassDto,
     actor: ClassActor,
   ) {
-    const existing = await this.findClassOrThrow(id);
+    // Pemeriksaan role dilakukan sebelum perubahan database
+    this.ensureAdmin(actor);
 
-    if (
-      actor.role === 'LECTURER' &&
-      existing.lecturerId !== actor.id
-    ) {
-      throw new ForbiddenException(
-        'Hanya dosen pengampu kelas ini atau admin yang berhak mengubah kelas',
-      );
-    }
-
-    if (
-      actor.role === 'LECTURER' &&
-      updateClassDto.lecturerId !== undefined &&
-      updateClassDto.lecturerId !== actor.id
-    ) {
-      throw new ForbiddenException(
-        'Dosen tidak dapat memindahkan kepemilikan kelas ke dosen lain',
-      );
-    }
+    await this.findClassOrThrow(id);
 
     if (updateClassDto.lecturerId !== undefined) {
       await this.validateLecturer(
@@ -393,6 +400,7 @@ export class ClassesService {
 
     return this.prisma.class.update({
       where: { id },
+
       data: {
         ...(updateClassDto.name !== undefined
           ? {
@@ -413,6 +421,7 @@ export class ClassesService {
             }
           : {}),
       },
+
       include: {
         lecturer: {
           select: {
@@ -426,23 +435,17 @@ export class ClassesService {
   }
 
   // =====================================
-  // MENGHAPUS KELAS
+  // MENGHAPUS KELAS - ADMIN SAJA
   // =====================================
 
   async remove(
     id: number,
     actor: ClassActor,
   ) {
-    const existing = await this.findClassOrThrow(id);
+    // Pemeriksaan role dilakukan sebelum penghapusan database
+    this.ensureAdmin(actor);
 
-    if (
-      actor.role === 'LECTURER' &&
-      existing.lecturerId !== actor.id
-    ) {
-      throw new ForbiddenException(
-        'Hanya dosen pengampu kelas ini atau admin yang berhak menghapus kelas',
-      );
-    }
+    await this.findClassOrThrow(id);
 
     return this.prisma.class.delete({
       where: { id },

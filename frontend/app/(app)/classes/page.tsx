@@ -44,8 +44,12 @@ interface ClassItem {
 export default function ClassesPage() {
   const { user } = useAuth();
 
+  // Hak akses berdasarkan role
   const isAdmin = user?.role === 'ADMIN';
   const isLecturer = user?.role === 'LECTURER';
+  const isStudent = user?.role === 'STUDENT';
+
+  // Hanya admin yang boleh mengelola mata kuliah
   const canCreate = isAdmin;
 
   const [classes, setClasses] = useState<ClassItem[]>([]);
@@ -131,14 +135,12 @@ export default function ClassesPage() {
     };
   }, [refreshKey, user?.role]);
 
-  // Hak akses pengelolaan kelas
-  const canManageClass = (item: ClassItem) =>
-    isAdmin ||
-    (isLecturer && item.lecturerId === user?.id);
+  // Hak akses: hanya ADMIN yang dapat mengelola kelas
+  const canManageClass = () => isAdmin;
 
   // Membuka form tambah kelas
   const openCreateForm = () => {
-    if (!canCreate) return;
+    if (!isAdmin) return;
 
     setEditingId(null);
     setName('');
@@ -150,7 +152,7 @@ export default function ClassesPage() {
 
   // Membuka form edit kelas
   const openEditForm = (item: ClassItem) => {
-    if (!canManageClass(item)) return;
+    if (!isAdmin) return;
 
     setEditingId(item.id);
     setName(item.name);
@@ -164,26 +166,20 @@ export default function ClassesPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    // Hanya ADMIN yang boleh menyimpan perubahan kelas
+    if (!isAdmin) return;
     if (!name.trim()) return;
-    if (!editingId && !canCreate) return;
-    if (isAdmin && !lecturerId) return;
+    if (!lecturerId) return;
 
     setSubmitting(true);
     setError('');
 
     try {
-      const payload: {
-        name: string;
-        description: string;
-        lecturerId?: number;
-      } = {
+      const payload = {
         name: name.trim(),
         description: description.trim(),
+        lecturerId: Number(lecturerId),
       };
-
-      if (isAdmin && lecturerId) {
-        payload.lecturerId = Number(lecturerId);
-      }
 
       if (editingId) {
         await request(`/classes/${editingId}`, {
@@ -208,7 +204,7 @@ export default function ClassesPage() {
 
   // Menghapus kelas
   const handleDelete = async (item: ClassItem) => {
-    if (!canManageClass(item)) return;
+    if (!isAdmin) return;
 
     const confirmed = window.confirm(
       `Yakin ingin menghapus kelas "${item.name}"?\n\nSeluruh peserta, materi, tugas, dan nilai akan ikut terhapus permanen.`,
@@ -265,6 +261,8 @@ export default function ClassesPage() {
 
   // Memilih mahasiswa
   const toggleStudent = (studentId: number) => {
+    if (!isAdmin) return;
+
     setSelectedStudents((prev) =>
       prev.includes(studentId)
         ? prev.filter((id) => id !== studentId)
@@ -331,6 +329,7 @@ export default function ClassesPage() {
 
   // Filter kelas
   const filteredClasses = classes.filter((item) => {
+    // Dosen hanya melihat mata kuliah yang diampunya
     if (
       isLecturer &&
       item.lecturerId !== user?.id
@@ -410,7 +409,8 @@ export default function ClassesPage() {
           )}
         </div>
 
-        {canCreate && (
+        {/* Tambah kelas hanya untuk ADMIN */}
+        {isAdmin && (
           <button
             type="button"
             onClick={openCreateForm}
@@ -428,8 +428,8 @@ export default function ClassesPage() {
         </div>
       )}
 
-      {/* Form kelas */}
-      {isFormOpen && (canCreate || editingId !== null) && (
+      {/* Form kelas hanya untuk ADMIN */}
+      {isAdmin && isFormOpen && (
         <form
           onSubmit={handleSubmit}
           className="panel space-y-4"
@@ -461,30 +461,28 @@ export default function ClassesPage() {
             />
           </label>
 
-          {isAdmin && (
-            <label className="field">
-              <span>Dosen Pengampu *</span>
-              <select
-                required
-                value={lecturerId}
-                onChange={(e) =>
-                  setLecturerId(
-                    e.target.value
-                      ? Number(e.target.value)
-                      : '',
-                  )
-                }
-              >
-                <option value="">-- Pilih Dosen --</option>
+          <label className="field">
+            <span>Dosen Pengampu *</span>
+            <select
+              required
+              value={lecturerId}
+              onChange={(e) =>
+                setLecturerId(
+                  e.target.value
+                    ? Number(e.target.value)
+                    : '',
+                )
+              }
+            >
+              <option value="">-- Pilih Dosen --</option>
 
-                {lecturers.map((dosen) => (
-                  <option key={dosen.id} value={dosen.id}>
-                    {dosen.name} ({dosen.email})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+              {lecturers.map((dosen) => (
+                <option key={dosen.id} value={dosen.id}>
+                  {dosen.name} ({dosen.email})
+                </option>
+              ))}
+            </select>
+          </label>
 
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -506,7 +504,7 @@ export default function ClassesPage() {
         </form>
       )}
 
-      {/* Modal pengelolaan peserta */}
+      {/* Modal pengelolaan peserta hanya untuk ADMIN */}
       {enrollmentClass && isAdmin && (
         <div className="panel space-y-5">
           <div className="flex items-center justify-between gap-3">
@@ -534,7 +532,6 @@ export default function ClassesPage() {
             </p>
           ) : (
             <>
-              {/* Mahasiswa yang sudah terdaftar */}
               <div className="space-y-3">
                 <h3 className="font-semibold">
                   Mahasiswa Terdaftar ({enrollments.length})
@@ -706,7 +703,7 @@ export default function ClassesPage() {
               ? 'Tidak ada mata kuliah yang sesuai dengan pencarian atau filter.'
               : 'Belum ada mata kuliah.'}
 
-          {canCreate && !isFiltering && (
+          {isAdmin && !isFiltering && (
             <p>
               Klik tombol Tambah Kelas untuk melanjutkan.
             </p>
@@ -756,6 +753,7 @@ export default function ClassesPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
+                  {/* Hanya ADMIN yang bisa mengelola peserta */}
                   {isAdmin && (
                     <button
                       type="button"
@@ -766,7 +764,8 @@ export default function ClassesPage() {
                     </button>
                   )}
 
-                  {canManageClass(item) && (
+                  {/* Tombol edit dan hapus hanya ADMIN */}
+                  {isAdmin && canManageClass() && (
                     <>
                       <button
                         type="button"

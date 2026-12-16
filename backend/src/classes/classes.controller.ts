@@ -9,9 +9,11 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+
 import { Role } from '@prisma/client';
 import { CurrentUser, Roles } from '../common';
 import type { SafeUser } from '../common';
+
 import { ClassesService } from './classes.service';
 import { CreateClassDto } from './dto/create-class.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
@@ -22,7 +24,10 @@ export class ClassesController {
     private readonly classesService: ClassesService,
   ) {}
 
-  // Membuat kelas
+  // =====================================
+  // MEMBUAT KELAS - ADMIN SAJA
+  // =====================================
+
   @Post()
   @Roles(Role.ADMIN)
   create(
@@ -35,15 +40,23 @@ export class ClassesController {
     );
   }
 
-  // Mengambil seluruh kelas
+  // =====================================
+  // DAFTAR KELAS
+  // =====================================
+
   @Get()
-  findAll() {
-    return this.classesService.findAll();
+  findAll(
+    @CurrentUser() actor: SafeUser,
+  ) {
+    return this.classesService.findAll(actor);
   }
 
-  // Mengambil daftar dosen
-  // Harus diletakkan sebelum @Get(':id')
+  // =====================================
+  // DAFTAR DOSEN - ADMIN SAJA
+  // =====================================
+
   @Get('lecturers')
+  @Roles(Role.ADMIN)
   findLecturers() {
     return this.classesService.findLecturers();
   }
@@ -52,7 +65,6 @@ export class ClassesController {
   // PENGELOLAAN PENDAFTARAN MAHASISWA
   // =====================================
 
-  // Mengambil mahasiswa yang terdaftar
   @Get(':id/enrollments')
   @Roles(Role.ADMIN)
   getEnrollments(
@@ -61,7 +73,6 @@ export class ClassesController {
     return this.classesService.getEnrollments(id);
   }
 
-  // Mendaftarkan mahasiswa ke kelas
   @Post(':id/enrollments')
   @Roles(Role.ADMIN)
   enrollStudents(
@@ -74,7 +85,6 @@ export class ClassesController {
     );
   }
 
-  // Mengeluarkan mahasiswa dari kelas
   @Delete(':id/enrollments/:studentId')
   @Roles(Role.ADMIN)
   removeStudent(
@@ -100,9 +110,12 @@ export class ClassesController {
     return this.classesService.findOne(id, actor);
   }
 
-  // Mengubah kelas
+  // =====================================
+  // EDIT KELAS - ADMIN SAJA
+  // =====================================
+
   @Patch(':id')
-  @Roles(Role.ADMIN, Role.LECTURER)
+  @Roles(Role.ADMIN)
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateClassDto: UpdateClassDto,
@@ -115,9 +128,12 @@ export class ClassesController {
     );
   }
 
-  // Menghapus kelas
+  // =====================================
+  // HAPUS KELAS - ADMIN SAJA
+  // =====================================
+
   @Delete(':id')
-  @Roles(Role.ADMIN, Role.LECTURER)
+  @Roles(Role.ADMIN)
   remove(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() actor: SafeUser,
