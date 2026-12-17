@@ -4,7 +4,7 @@ import { Download, ExternalLink } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -348,6 +348,9 @@ function GradesContent() {
   const [scoreInput, setScoreInput] = useState('');
   const [feedbackInput, setFeedbackInput] = useState('');
   const [submittingGrade, setSubmittingGrade] = useState(false);
+  const [gradeFormScrollTick, setGradeFormScrollTick] = useState(0);
+  const gradeFormRef = useRef<HTMLFormElement | null>(null);
+  const scoreInputRef = useRef<HTMLInputElement | null>(null);
 
   // Confirm modal hapus nilai
   const [deletingSubmission, setDeletingSubmission] =
@@ -561,6 +564,26 @@ function GradesContent() {
     };
   }, [activeTab, effectiveStudentId, studentRefreshKey]);
 
+  useEffect(() => {
+    if (!activeSubmission) return;
+
+    let frame2 = 0;
+    const frame1 = requestAnimationFrame(() => {
+      frame2 = requestAnimationFrame(() => {
+        gradeFormRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+        scoreInputRef.current?.focus({ preventScroll: true });
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(frame1);
+      if (frame2) cancelAnimationFrame(frame2);
+    };
+  }, [activeSubmission, gradeFormScrollTick]);
+
   const openGradeForm = (submission: AssignmentSubmissionItem) => {
     setError('');
     setActiveSubmission(submission);
@@ -574,6 +597,7 @@ function GradesContent() {
       setScoreInput('');
       setFeedbackInput('');
     }
+    setGradeFormScrollTick((n) => n + 1);
   };
 
   const closeGradeForm = () => {
@@ -887,13 +911,14 @@ function GradesContent() {
           <AnimatePresence initial={false}>
             {activeSubmission && (
               <motion.form
+                ref={gradeFormRef}
                 key={activeSubmission.id}
                 onSubmit={handleGradeSubmit}
                 initial={{ opacity: 0, height: 0, y: -8 }}
                 animate={{ opacity: 1, height: 'auto', y: 0 }}
                 exit={{ opacity: 0, height: 0, y: -8 }}
                 transition={{ duration: 0.2, ease: 'easeOut' }}
-                className="panel space-y-5 overflow-hidden border-2 border-[#0f3d33]"
+                className="panel scroll-mt-6 space-y-5 overflow-hidden border-2 border-[#0f3d33]"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
                   <div className="space-y-1">
@@ -976,6 +1001,7 @@ function GradesContent() {
                   <label className="field">
                     <span>Nilai (0 – 100) *</span>
                     <input
+                      ref={scoreInputRef}
                       type="number"
                       min={0}
                       max={100}

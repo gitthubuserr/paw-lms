@@ -4,7 +4,7 @@ import { ClipboardList, Plus } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/components/AuthProvider';
 import { ConfirmModal } from '@/components/ConfirmModal';
@@ -71,6 +71,9 @@ function AssignmentsContent() {
   const [description, setDescription] = useState('');
   const [deadline, setDeadline] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [formScrollTick, setFormScrollTick] = useState(0);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
 
   // Modal konfirmasi hapus
   const [deletingAssignment, setDeletingAssignment] =
@@ -124,6 +127,23 @@ function AssignmentsContent() {
     };
   }, [user, refreshKey]);
 
+  useEffect(() => {
+    if (!isFormOpen) return;
+
+    let frame2 = 0;
+    const frame1 = requestAnimationFrame(() => {
+      frame2 = requestAnimationFrame(() => {
+        formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        titleInputRef.current?.focus({ preventScroll: true });
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(frame1);
+      if (frame2) cancelAnimationFrame(frame2);
+    };
+  }, [isFormOpen, formScrollTick]);
+
   const openCreateForm = () => {
     if (!canManage) return;
     const defaultClass =
@@ -139,6 +159,7 @@ function AssignmentsContent() {
     setDeadline('');
     setError('');
     setIsFormOpen(true);
+    setFormScrollTick((n) => n + 1);
   };
 
   const openEditForm = (item: AssignmentItem) => {
@@ -150,6 +171,7 @@ function AssignmentsContent() {
     setDeadline(toDateTimeLocalValue(item.deadline));
     setError('');
     setIsFormOpen(true);
+    setFormScrollTick((n) => n + 1);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -273,13 +295,14 @@ function AssignmentsContent() {
       <AnimatePresence initial={false}>
         {canManage && isFormOpen && (
           <motion.form
+            ref={formRef}
             key="assignment-form"
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
             onSubmit={handleSubmit}
-            className="panel space-y-4"
+            className="panel scroll-mt-6 space-y-4"
           >
             <h2>{editingId ? 'Edit Tugas' : 'Buat Tugas Baru'}</h2>
 
@@ -304,6 +327,7 @@ function AssignmentsContent() {
             <label className="field">
               <span>Judul Tugas *</span>
               <input
+                ref={titleInputRef}
                 type="text"
                 required
                 maxLength={200}

@@ -122,6 +122,8 @@ function MaterialsContent() {
   const searchParams = useSearchParams();
   const queryClassId = searchParams.get('classId') || 'ALL';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
 
   const [materials, setMaterials] = useState<MaterialItem[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
@@ -148,6 +150,7 @@ function MaterialsContent() {
   const [assignmentDescription, setAssignmentDescription] = useState('');
   const [assignmentDeadline, setAssignmentDeadline] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [formScrollTick, setFormScrollTick] = useState(0);
 
   // Confirm modal hapus
   const [deletingMaterial, setDeletingMaterial] =
@@ -224,6 +227,23 @@ function MaterialsContent() {
     };
   }, [user, reloadTick]);
 
+  useEffect(() => {
+    if (!isFormOpen) return;
+
+    let frame2 = 0;
+    const frame1 = requestAnimationFrame(() => {
+      frame2 = requestAnimationFrame(() => {
+        formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        titleInputRef.current?.focus({ preventScroll: true });
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(frame1);
+      if (frame2) cancelAnimationFrame(frame2);
+    };
+  }, [isFormOpen, formScrollTick]);
+
   const openCreateForm = () => {
     if (!canCreate) return;
     setEditingId(null);
@@ -243,6 +263,7 @@ function MaterialsContent() {
     setAssignmentDeadline('');
     setError('');
     setIsFormOpen(true);
+    setFormScrollTick((n) => n + 1);
   };
 
   const openEditForm = (item: MaterialItem) => {
@@ -270,6 +291,7 @@ function MaterialsContent() {
     setAssignmentDeadline(assignment ? toDateTimeLocal(assignment.deadline) : '');
     setError('');
     setIsFormOpen(true);
+    setFormScrollTick((n) => n + 1);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -431,8 +453,9 @@ function MaterialsContent() {
       <AnimatePresence initial={false}>
         {isFormOpen && canCreate && (
           <motion.form
+            ref={formRef}
             onSubmit={handleSubmit}
-            className="panel space-y-4 overflow-hidden"
+            className="panel scroll-mt-6 space-y-4 overflow-hidden"
             initial={{ opacity: 0, height: 0, y: -8 }}
             animate={{ opacity: 1, height: 'auto', y: 0 }}
             exit={{ opacity: 0, height: 0, y: -8 }}
@@ -464,6 +487,7 @@ function MaterialsContent() {
               <label className="field">
                 <span>Judul Materi *</span>
                 <input
+                  ref={titleInputRef}
                   type="text"
                   required
                   value={title}

@@ -3,7 +3,7 @@
 import { Plus, UserPlus, Users, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/components/AuthProvider';
 import { ConfirmModal } from '@/components/ConfirmModal';
@@ -67,6 +67,9 @@ export default function ClassesPage() {
   const [description, setDescription] = useState('');
   const [lecturerId, setLecturerId] = useState<number | ''>('');
   const [submitting, setSubmitting] = useState(false);
+  const [formScrollTick, setFormScrollTick] = useState(0);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   // Pengelolaan peserta kelas (ADMIN)
   const [enrollmentClass, setEnrollmentClass] = useState<ClassItem | null>(null);
@@ -76,6 +79,8 @@ export default function ClassesPage() {
   const [studentSearch, setStudentSearch] = useState('');
   const [enrollmentLoading, setEnrollmentLoading] = useState(false);
   const [enrollmentSubmitting, setEnrollmentSubmitting] = useState(false);
+  const [enrollmentScrollTick, setEnrollmentScrollTick] = useState(0);
+  const enrollmentPanelRef = useRef<HTMLDivElement | null>(null);
 
   // Modal konfirmasi hapus kelas & keluarkan mahasiswa
   const [deletingClass, setDeletingClass] = useState<ClassItem | null>(null);
@@ -126,6 +131,42 @@ export default function ClassesPage() {
     };
   }, [refreshKey, isAdmin]);
 
+  useEffect(() => {
+    if (!isFormOpen) return;
+
+    let frame2 = 0;
+    const frame1 = requestAnimationFrame(() => {
+      frame2 = requestAnimationFrame(() => {
+        formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        nameInputRef.current?.focus({ preventScroll: true });
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(frame1);
+      if (frame2) cancelAnimationFrame(frame2);
+    };
+  }, [isFormOpen, formScrollTick]);
+
+  useEffect(() => {
+    if (!enrollmentClass || enrollmentScrollTick === 0) return;
+
+    let frame2 = 0;
+    const frame1 = requestAnimationFrame(() => {
+      frame2 = requestAnimationFrame(() => {
+        enrollmentPanelRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(frame1);
+      if (frame2) cancelAnimationFrame(frame2);
+    };
+  }, [enrollmentClass, enrollmentScrollTick]);
+
   const openCreateForm = () => {
     if (!isAdmin) return;
 
@@ -135,6 +176,7 @@ export default function ClassesPage() {
     setLecturerId(lecturers[0]?.id ?? '');
     setError('');
     setIsFormOpen(true);
+    setFormScrollTick((n) => n + 1);
   };
 
   const openEditForm = (item: ClassItem) => {
@@ -146,6 +188,7 @@ export default function ClassesPage() {
     setLecturerId(item.lecturerId);
     setError('');
     setIsFormOpen(true);
+    setFormScrollTick((n) => n + 1);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -215,10 +258,13 @@ export default function ClassesPage() {
     }
   };
 
-  const openEnrollment = async (item: ClassItem) => {
+  const openEnrollment = async (item: ClassItem, shouldScroll = true) => {
     if (!isAdmin) return;
 
     setEnrollmentClass(item);
+    if (shouldScroll) {
+      setEnrollmentScrollTick((n) => n + 1);
+    }
     setEnrollments([]);
     setStudents([]);
     setSelectedStudents([]);
@@ -272,7 +318,7 @@ export default function ClassesPage() {
       toast.success(
         `${count} mahasiswa berhasil didaftarkan ke "${enrollmentClass.name}".`,
       );
-      await openEnrollment(enrollmentClass);
+      await openEnrollment(enrollmentClass, false);
       setRefreshKey((prev) => prev + 1);
     } catch (err: unknown) {
       const msg = errorMessage(err);
@@ -301,7 +347,7 @@ export default function ClassesPage() {
         `${removingEnrollment.student.name} dikeluarkan dari "${enrollmentClass.name}".`,
       );
       setRemovingEnrollment(null);
-      await openEnrollment(enrollmentClass);
+      await openEnrollment(enrollmentClass, false);
       setRefreshKey((prev) => prev + 1);
     } catch (err: unknown) {
       const msg = errorMessage(err);
@@ -403,19 +449,21 @@ export default function ClassesPage() {
       <AnimatePresence initial={false}>
         {isAdmin && isFormOpen && (
           <motion.form
+            ref={formRef}
             key="class-form"
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
             onSubmit={handleSubmit}
-            className="panel space-y-4"
+            className="panel scroll-mt-6 space-y-4"
           >
             <h2>{editingId ? 'Edit Informasi Kelas' : 'Buat Kelas Baru'}</h2>
 
             <label className="field">
               <span>Nama Kelas *</span>
               <input
+                ref={nameInputRef}
                 type="text"
                 required
                 value={name}
@@ -477,12 +525,13 @@ export default function ClassesPage() {
       <AnimatePresence initial={false}>
         {enrollmentClass && isAdmin && (
           <motion.div
+            ref={enrollmentPanelRef}
             key={`enrollment-panel-${enrollmentClass.id}`}
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
-            className="panel space-y-5"
+            className="panel scroll-mt-6 space-y-5"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
