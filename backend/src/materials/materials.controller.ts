@@ -55,22 +55,29 @@ function getMaterialsUploadDir(): string {
   const uploadRoot = path.resolve(
     process.env.UPLOAD_DIR ?? path.join(process.cwd(), 'uploads'),
   );
+
   return path.join(uploadRoot, 'materials');
 }
 
 const materialStorage = diskStorage({
   destination: (_req, _file, cb) => {
     const uploadDir = getMaterialsUploadDir();
+
     fs.mkdirSync(uploadDir, { recursive: true });
+
     cb(null, uploadDir);
   },
+
   filename: (_req, file, cb) => {
     const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+
     const ext = path.extname(file.originalname).toLowerCase();
+
     const baseName = path
       .basename(file.originalname, path.extname(file.originalname))
       .replace(/[^a-zA-Z0-9-_]/g, '_')
       .slice(0, 40);
+
     cb(null, `${uniqueSuffix}-${baseName || 'file'}${ext}`);
   },
 });
@@ -81,6 +88,7 @@ const materialFileFilter = (
   cb: (error: Error | null, acceptFile: boolean) => void,
 ) => {
   const ext = path.extname(file.originalname).toLowerCase();
+
   if (!ALLOWED_EXTENSIONS.has(ext)) {
     cb(
       new BadRequestException(
@@ -88,8 +96,10 @@ const materialFileFilter = (
       ),
       false,
     );
+
     return;
   }
+
   cb(null, true);
 };
 
@@ -104,11 +114,16 @@ export class MaterialsController {
   ) {
     if (classId !== undefined && classId !== '') {
       const parsedClassId = Number(classId);
+
       if (!Number.isInteger(parsedClassId) || parsedClassId < 1) {
-        throw new BadRequestException('classId harus berupa bilangan bulat positif');
+        throw new BadRequestException(
+          'classId harus berupa bilangan bulat positif',
+        );
       }
+
       return this.materialsService.findAll(actor, parsedClassId);
     }
+
     return this.materialsService.findAll(actor);
   }
 
@@ -129,19 +144,27 @@ export class MaterialsController {
     @Query('inline') inline?: string,
   ) {
     const material = await this.materialsService.findOne(id, actor);
+
     const localFilePath = this.materialsService.resolveLocalFilePath(
       material.fileUrl,
     );
 
     if (localFilePath) {
       const ext = path.extname(localFilePath);
+
       const safeTitle =
         material.title.replace(/[^a-zA-Z0-9-_ ]/g, '_').trim() || 'materi';
+
       const fileName = `${safeTitle}${ext}`;
 
       if (inline === '1' || inline === 'true') {
         res.type(ext);
-        res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
+
+        res.setHeader(
+          'Content-Disposition',
+          `inline; filename="${fileName}"`,
+        );
+
         return res.sendFile(localFilePath);
       }
 
@@ -162,7 +185,7 @@ export class MaterialsController {
     FileInterceptor('file', {
       storage: materialStorage,
       fileFilter: materialFileFilter,
-      limits: { fileSize: 25 * 1024 * 1024 }, // Maksimal 25 MB
+      limits: { fileSize: 25 * 1024 * 1024 },
     }),
   )
   create(
@@ -180,6 +203,10 @@ export class MaterialsController {
         title: dto.title,
         fileUrl: resolvedFileUrl,
         isUploadedFile: Boolean(file),
+
+        assignmentTitle: dto.assignmentTitle,
+        assignmentDescription: dto.assignmentDescription,
+        assignmentDeadline: dto.assignmentDeadline,
       },
       actor,
     );
@@ -212,6 +239,10 @@ export class MaterialsController {
         classId: dto.classId,
         fileUrl: resolvedFileUrl,
         isUploadedFile: Boolean(file),
+
+        assignmentTitle: dto.assignmentTitle,
+        assignmentDescription: dto.assignmentDescription,
+        assignmentDeadline: dto.assignmentDeadline,
       },
       actor,
     );

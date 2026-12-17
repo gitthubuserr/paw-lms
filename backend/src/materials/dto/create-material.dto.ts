@@ -1,5 +1,13 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
+import {
+  IsDateString,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 
 export class CreateMaterialDto {
   @Type(() => Number)
@@ -16,4 +24,20 @@ export class CreateMaterialDto {
   @IsString()
   @MaxLength(1000)
   fileUrl?: string;
+
+  // Data tugas (opsional)
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  assignmentTitle?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  assignmentDescription?: string;
+
+  @IsOptional()
+  @IsDateString()
+  assignmentDeadline?: string;
 }

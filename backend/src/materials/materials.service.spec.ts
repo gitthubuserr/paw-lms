@@ -30,17 +30,29 @@ describe('MaterialsService', () => {
   const prisma = {
     class: { findUnique: jest.fn() },
     enrollment: { findUnique: jest.fn() },
+    assignment: {
+      create: jest.fn(),
+      update: jest.fn(),
+    },
+    submission: {
+      count: jest.fn(),
+    },
     material: {
       findMany: jest.fn(),
       findUnique: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
     },
+    $transaction: jest.fn(),
   };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    prisma.$transaction.mockImplementation(
+      (callback: (tx: typeof prisma) => unknown) => callback(prisma),
+    );
     const moduleRef = await Test.createTestingModule({
       providers: [
         MaterialsService,
@@ -245,13 +257,16 @@ describe('MaterialsService', () => {
     });
 
     it('menerima URL eksternal https:// yang valid dari dosen pengampu', async () => {
-      prisma.class.findUnique.mockResolvedValue({ id: 1, lecturerId: 2 });
-      prisma.material.create.mockResolvedValue({
+      const createdMaterial = {
         id: 10,
         classId: 1,
         title: 'Slide 1',
         fileUrl: 'https://example.com/slide.pdf',
-      });
+        assignment: null,
+      };
+      prisma.class.findUnique.mockResolvedValue({ id: 1, lecturerId: 2 });
+      prisma.material.create.mockResolvedValue(createdMaterial);
+      prisma.material.findUniqueOrThrow.mockResolvedValue(createdMaterial);
 
       const created = await service.create(
         {
@@ -265,6 +280,72 @@ describe('MaterialsService', () => {
 
       expect(created.id).toBe(10);
       expect(prisma.material.create).toHaveBeenCalledTimes(1);
+      expect(prisma.assignment.create).not.toHaveBeenCalled();
+    });
+
+    it('membuat materi beserta tugas opsional dalam satu transaksi', async () => {
+      const deadlineIso = '2026-12-25T23:59:00.000Z';
+      const createdMaterial = {
+        id: 11,
+        classId: 1,
+        title: 'Slide 2',
+        fileUrl: 'https://example.com/slide2.pdf',
+      };
+      prisma.class.findUnique.mockResolvedValue({ id: 1, lecturerId: 2 });
+      prisma.material.create.mockResolvedValue(createdMaterial);
+      prisma.assignment.create.mockResolvedValue({
+        id: 21,
+        classId: 1,
+        materialId: 11,
+        title: 'Latihan 2',
+        description: 'Kerjakan soal',
+        deadline: new Date(deadlineIso),
+      });
+      prisma.material.findUniqueOrThrow.mockResolvedValue({
+        ...createdMaterial,
+        assignment: { id: 21, title: 'Latihan 2' },
+      });
+
+      const created = await service.create(
+        {
+          classId: 1,
+          title: 'Slide 2',
+          fileUrl: 'https://example.com/slide2.pdf',
+          isUploadedFile: false,
+          assignmentTitle: 'Latihan 2',
+          assignmentDescription: 'Kerjakan soal',
+          assignmentDeadline: deadlineIso,
+        },
+        lecturerActor,
+      );
+
+      expect(prisma.assignment.create).toHaveBeenCalledWith({
+        data: {
+          classId: 1,
+          materialId: 11,
+          title: 'Latihan 2',
+          description: 'Kerjakan soal',
+          deadline: new Date(deadlineIso),
+        },
+      });
+      expect(created.assignment).toEqual({ id: 21, title: 'Latihan 2' });
+    });
+
+    it('menolak pembuatan tugas pada materi jika deadline tidak disertakan', async () => {
+      prisma.class.findUnique.mockResolvedValue({ id: 1, lecturerId: 2 });
+
+      await expect(
+        service.create(
+          {
+            classId: 1,
+            title: 'Slide 3',
+            fileUrl: 'https://example.com/slide3.pdf',
+            isUploadedFile: false,
+            assignmentTitle: 'Tugas Tanpa Deadline',
+          },
+          lecturerActor,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 });

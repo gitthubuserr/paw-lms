@@ -4,6 +4,7 @@ import { Command } from 'cmdk';
 import {
   Award,
   BookOpen,
+  ClipboardList,
   FileText,
   GraduationCap,
   LayoutDashboard,
@@ -59,6 +60,8 @@ export function NavIcon({
       return <GraduationCap size={size} aria-hidden="true" />;
     case 'FileText':
       return <FileText size={size} aria-hidden="true" />;
+    case 'ClipboardList':
+      return <ClipboardList size={size} aria-hidden="true" />;
     case 'Award':
       return <Award size={size} aria-hidden="true" />;
     case 'UserCircle':

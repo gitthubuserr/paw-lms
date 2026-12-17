@@ -152,9 +152,23 @@ export class GradesService {
     });
   }
 
-  async findStudents() {
+  async findStudents(actor: GradeActor) {
     return this.prisma.user.findMany({
-      where: { role: 'STUDENT', isActive: true },
+      where: {
+        role: 'STUDENT',
+        isActive: true,
+        ...(actor.role === 'LECTURER'
+          ? {
+              enrollments: {
+                some: {
+                  class: {
+                    lecturerId: actor.id,
+                  },
+                },
+              },
+            }
+          : {}),
+      },
       select: { id: true, name: true, email: true, role: true },
       orderBy: { name: 'asc' },
     });

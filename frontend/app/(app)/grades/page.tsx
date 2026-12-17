@@ -2,7 +2,8 @@
 
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -19,6 +20,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { StatSkeleton, TableSkeleton } from '@/components/Skeleton';
 import { errorMessage, request } from '@/services/api';
+import { getSubmissionOpenHref } from '@/services/submissions';
 
 type ActiveTab = 'lecturer' | 'student';
 type StatusFilter = 'all' | 'graded' | 'ungraded';
@@ -246,12 +248,15 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-function isSafeFileHref(url: string): boolean {
-  return /^https?:\/\//i.test(url);
+function resolveSubmissionHref(submissionId: number, url: string): string | null {
+  return getSubmissionOpenHref(submissionId, url, true);
 }
 
-export default function GradesPage() {
+function GradesContent() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const initialClassParam = Number(searchParams.get('classId') ?? '');
+  const initialAssignmentParam = Number(searchParams.get('assignmentId') ?? '');
   const isStaff = user?.role === 'ADMIN' || user?.role === 'LECTURER';
   const [staffTab, setStaffTab] = useState<ActiveTab>('lecturer');
   const activeTab: ActiveTab = isStaff ? staffTab : 'student';
@@ -342,7 +347,10 @@ export default function GradesPage() {
         setStudents(studentsData);
 
         if (scopedClasses.length > 0) {
-          setSelectedClassId(scopedClasses[0].id);
+          const matchedClass = Number.isInteger(initialClassParam)
+            ? scopedClasses.find((c) => c.id === initialClassParam)
+            : undefined;
+          setSelectedClassId(matchedClass ? matchedClass.id : scopedClasses[0].id);
         } else {
           setSelectedClassId('');
         }
@@ -367,7 +375,7 @@ export default function GradesPage() {
     return () => {
       ignore = true;
     };
-  }, [user, isStaff]);
+  }, [user, isStaff, initialClassParam]);
 
   // Muat daftar tugas saat kelas berubah (khusus ADMIN / LECTURER)
   useEffect(() => {
@@ -385,7 +393,18 @@ export default function GradesPage() {
 
         const list = res.data.assignments ?? [];
         setAssignments(list);
-        setSelectedAssignmentId(list.length > 0 ? list[0].id : '');
+        const matchedAssignment =
+          Number.isInteger(initialAssignmentParam) &&
+          targetClassId === initialClassParam
+            ? list.find((a) => a.id === initialAssignmentParam)
+            : undefined;
+        setSelectedAssignmentId(
+          matchedAssignment
+            ? matchedAssignment.id
+            : list.length > 0
+              ? list[0].id
+              : '',
+        );
         if (list.length === 0) {
           setAssignmentGrades(null);
         }
@@ -408,7 +427,7 @@ export default function GradesPage() {
     return () => {
       ignore = true;
     };
-  }, [isStaff, selectedClassId]);
+  }, [isStaff, selectedClassId, initialClassParam, initialAssignmentParam]);
 
   // Muat data penilaian per tugas (khusus ADMIN / LECTURER)
   useEffect(() => {
@@ -831,9 +850,17 @@ export default function GradesPage() {
                     </h2>
                     <p className="text-xs text-slate-500">
                       Submission #{activeSubmission.id} · Berkas:{' '}
-                      {isSafeFileHref(activeSubmission.fileUrl) ? (
+                      {resolveSubmissionHref(
+                        activeSubmission.id,
+                        activeSubmission.fileUrl,
+                      ) ? (
                         <a
-                          href={activeSubmission.fileUrl}
+                          href={
+                            resolveSubmissionHref(
+                              activeSubmission.id,
+                              activeSubmission.fileUrl,
+                            ) ?? '#'
+                          }
                           target="_blank"
                           rel="noopener noreferrer"
                           className="font-mono text-[#0f3d33] underline"
@@ -1163,9 +1190,14 @@ export default function GradesPage() {
                             </td>
                             <td>
                               <div className="space-y-0.5 text-xs">
-                                {isSafeFileHref(sub.fileUrl) ? (
+                                {resolveSubmissionHref(sub.id, sub.fileUrl) ? (
                                   <a
-                                    href={sub.fileUrl}
+                                    href={
+                                      resolveSubmissionHref(
+                                        sub.id,
+                                        sub.fileUrl,
+                                      ) ?? '#'
+                                    }
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="font-mono text-[#0f3d33] hover:underline"
@@ -1333,9 +1365,17 @@ export default function GradesPage() {
                           </div>
                         </td>
                         <td className="text-xs">
-                          {isSafeFileHref(record.submission.fileUrl) ? (
+                          {resolveSubmissionHref(
+                            record.submission.id,
+                            record.submission.fileUrl,
+                          ) ? (
                             <a
-                              href={record.submission.fileUrl}
+                              href={
+                                resolveSubmissionHref(
+                                  record.submission.id,
+                                  record.submission.fileUrl,
+                                ) ?? '#'
+                              }
                               target="_blank"
                               rel="noopener noreferrer"
                               className="font-mono text-[#0f3d33] hover:underline"
@@ -1400,5 +1440,20 @@ export default function GradesPage() {
         onConfirm={confirmDeleteGrade}
       />
     </div>
+  );
+}
+
+export default function GradesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-5">
+          <StatSkeleton count={4} />
+          <TableSkeleton rows={5} cols={5} />
+        </div>
+      }
+    >
+      <GradesContent />
+    </Suspense>
   );
 }

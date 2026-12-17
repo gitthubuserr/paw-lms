@@ -1,6 +1,13 @@
 'use client';
 
-import { Award, Clock, Download, FileText, GraduationCap } from 'lucide-react';
+import {
+  Award,
+  ClipboardList,
+  Clock,
+  Download,
+  FileText,
+  GraduationCap,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -122,6 +129,10 @@ export default function StudentHome() {
           <Link href="/materials" className="btn">
             <FileText size={16} aria-hidden="true" />
             <span>Materi</span>
+          </Link>
+          <Link href="/assignments" className="btn">
+            <ClipboardList size={16} aria-hidden="true" />
+            <span>Tugas</span>
           </Link>
           <Link href="/grades" className="btn">
             <Award size={16} aria-hidden="true" />
@@ -275,10 +286,10 @@ export default function StudentHome() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2>Tugas dengan Tenggat Terdekat</h2>
                 <Link
-                  href="/my-classes"
+                  href="/assignments"
                   className="text-sm font-medium hover:underline"
                 >
-                  Kelas saya &rarr;
+                  Semua tugas &rarr;
                 </Link>
               </div>
 
@@ -307,7 +318,7 @@ export default function StudentHome() {
                       >
                         <div className="space-y-1">
                           <Link
-                            href={`/classes/${item.class.id}`}
+                            href={`/assignments/${item.id}`}
                             className="font-semibold text-slate-900 hover:text-[#0f3d33] hover:underline"
                           >
                             {item.title}

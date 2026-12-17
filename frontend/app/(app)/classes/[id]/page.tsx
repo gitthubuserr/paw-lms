@@ -340,9 +340,19 @@ function ClassDetailContent() {
             <div className="panel space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2>Daftar Tugas</h2>
-                <Link href="/grades" className="btn">
-                  Buka Penilaian
-                </Link>
+                <div className="flex flex-wrap gap-2">
+                  {canManageClass && (
+                    <Link
+                      href={`/assignments?classId=${data.id}`}
+                      className="btn btn-primary"
+                    >
+                      + Kelola Tugas
+                    </Link>
+                  )}
+                  <Link href="/grades" className="btn">
+                    Buka Penilaian
+                  </Link>
+                </div>
               </div>
 
               {assignments.length === 0 ? (
@@ -356,9 +366,12 @@ function ClassDetailContent() {
                       key={a.id}
                       className="flex items-center justify-between gap-3 py-3 text-sm"
                     >
-                      <span className="font-semibold text-slate-900">
+                      <Link
+                        href={`/assignments/${a.id}`}
+                        className="font-semibold text-slate-900 hover:text-[#0f3d33] hover:underline"
+                      >
                         {a.title}
-                      </span>
+                      </Link>
                       <span className="muted small">
                         Tenggat: {formatDateTime(a.deadline)}
                       </span>

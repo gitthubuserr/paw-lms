@@ -10,6 +10,7 @@ import { GradeActor, GradesService } from './grades.service';
 describe('GradesService', () => {
   let service: GradesService;
 
+  const adminActor: GradeActor = { id: 1, role: 'ADMIN' };
   const lecturerActor: GradeActor = { id: 2, role: 'LECTURER' };
   const otherLecturerActor: GradeActor = { id: 3, role: 'LECTURER' };
   const studentActor: GradeActor = { id: 4, role: 'STUDENT' };
@@ -48,6 +49,43 @@ describe('GradesService', () => {
     }).compile();
 
     service = module.get<GradesService>(GradesService);
+  });
+
+  describe('findStudents', () => {
+    it('membatasi daftar mahasiswa ke kelas yang diampu LECTURER', async () => {
+      mockPrisma.user.findMany.mockResolvedValue([]);
+
+      await service.findStudents(lecturerActor);
+
+      expect(mockPrisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            role: 'STUDENT',
+            isActive: true,
+            enrollments: {
+              some: {
+                class: { lecturerId: lecturerActor.id },
+              },
+            },
+          },
+        }),
+      );
+    });
+
+    it('mengembalikan seluruh mahasiswa aktif untuk ADMIN', async () => {
+      mockPrisma.user.findMany.mockResolvedValue([]);
+
+      await service.findStudents(adminActor);
+
+      expect(mockPrisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            role: 'STUDENT',
+            isActive: true,
+          },
+        }),
+      );
+    });
   });
 
   describe('create', () => {

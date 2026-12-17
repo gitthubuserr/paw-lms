@@ -22,6 +22,12 @@ interface MaterialDetail {
       email: string;
     };
   };
+  assignment?: {
+    id: number;
+    title: string;
+    description: string | null;
+    deadline: string;
+  } | null;
 }
 
 function MaterialDetailContent() {
@@ -145,6 +151,32 @@ function MaterialDetailContent() {
             <span>Buka di Tab Baru</span>
           </a>
         </div>
+
+        {data.assignment && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 text-sm">
+            <div className="space-y-0.5">
+              <div className="font-semibold text-slate-900">
+                Tugas Terkait: {data.assignment.title}
+              </div>
+              <div className="text-xs text-slate-500">
+                Batas pengumpulan:{' '}
+                {new Date(data.assignment.deadline).toLocaleString('id-ID', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </div>
+            </div>
+            <Link
+              href={`/assignments/${data.assignment.id}`}
+              className="btn btn-primary"
+            >
+              Buka Tugas &rarr;
+            </Link>
+          </div>
+        )}
 
         {isPdf && (
           <div className="pt-2">

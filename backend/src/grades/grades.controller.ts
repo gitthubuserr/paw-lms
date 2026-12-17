@@ -37,8 +37,8 @@ export class GradesController {
 
   @Get('students')
   @Roles(Role.ADMIN, Role.LECTURER)
-  findStudents() {
-    return this.gradesService.findStudents();
+  findStudents(@CurrentUser() actor: SafeUser) {
+    return this.gradesService.findStudents(actor);
   }
 
   @Get('assignment/:assignmentId')

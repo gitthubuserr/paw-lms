@@ -63,6 +63,20 @@ interface MaterialItem {
       email: string;
     };
   };
+  assignment?: {
+    id: number;
+    title: string;
+    description: string | null;
+    deadline: string;
+  } | null;
+}
+
+function toDateTimeLocal(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const offset = date.getTimezoneOffset();
+  const local = new Date(date.getTime() - offset * 60_000);
+  return local.toISOString().slice(0, 16);
 }
 
 function formatFileSize(bytes: number): string {
@@ -128,6 +142,11 @@ function MaterialsContent() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [externalUrl, setExternalUrl] = useState('');
+  const [assignmentEnabled, setAssignmentEnabled] = useState(false);
+  const [hasExistingAssignment, setHasExistingAssignment] = useState(false);
+  const [assignmentTitle, setAssignmentTitle] = useState('');
+  const [assignmentDescription, setAssignmentDescription] = useState('');
+  const [assignmentDeadline, setAssignmentDeadline] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Confirm modal hapus
@@ -217,6 +236,11 @@ function MaterialsContent() {
     setSelectedFile(null);
     setIsDragging(false);
     setExternalUrl('');
+    setAssignmentEnabled(false);
+    setHasExistingAssignment(false);
+    setAssignmentTitle('');
+    setAssignmentDescription('');
+    setAssignmentDeadline('');
     setError('');
     setIsFormOpen(true);
   };
@@ -238,6 +262,12 @@ function MaterialsContent() {
     }
     setSelectedFile(null);
     setIsDragging(false);
+    const assignment = item.assignment;
+    setHasExistingAssignment(Boolean(assignment));
+    setAssignmentEnabled(Boolean(assignment));
+    setAssignmentTitle(assignment?.title ?? '');
+    setAssignmentDescription(assignment?.description ?? '');
+    setAssignmentDeadline(assignment ? toDateTimeLocal(assignment.deadline) : '');
     setError('');
     setIsFormOpen(true);
   };
@@ -257,6 +287,17 @@ function MaterialsContent() {
       }
     }
 
+    if (assignmentEnabled) {
+      if (!assignmentTitle.trim()) {
+        setError('Judul tugas wajib diisi.');
+        return;
+      }
+      if (!assignmentDeadline || Number.isNaN(new Date(assignmentDeadline).getTime())) {
+        setError('Batas pengumpulan tugas wajib diisi dengan tanggal yang valid.');
+        return;
+      }
+    }
+
     setSubmitting(true);
     setError('');
 
@@ -269,6 +310,15 @@ function MaterialsContent() {
         formData.append('file', selectedFile);
       } else if (uploadMode === 'LINK' && externalUrl.trim()) {
         formData.append('fileUrl', externalUrl.trim());
+      }
+
+      if (assignmentEnabled) {
+        formData.append('assignmentTitle', assignmentTitle.trim());
+        formData.append('assignmentDescription', assignmentDescription.trim());
+        formData.append(
+          'assignmentDeadline',
+          new Date(assignmentDeadline).toISOString(),
+        );
       }
 
       const promise = editingId
@@ -552,6 +602,58 @@ function MaterialsContent() {
               )}
             </div>
 
+            {/* Tugas Opsional pada Materi */}
+            <div className="space-y-3 border-t border-slate-200 pt-4">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={assignmentEnabled}
+                  disabled={hasExistingAssignment}
+                  onChange={(e) => setAssignmentEnabled(e.target.checked)}
+                />
+                <span>
+                  {hasExistingAssignment
+                    ? 'Materi ini terhubung dengan tugas (dapat diperbarui di bawah)'
+                    : 'Tambahkan tugas pada materi ini (opsional)'}
+                </span>
+              </label>
+
+              {assignmentEnabled && (
+                <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+                  <label className="field">
+                    <span>Judul Tugas *</span>
+                    <input
+                      type="text"
+                      required
+                      maxLength={200}
+                      value={assignmentTitle}
+                      onChange={(e) => setAssignmentTitle(e.target.value)}
+                      placeholder="Contoh: Latihan REST API Pertemuan 1"
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Deskripsi / Instruksi Tugas</span>
+                    <textarea
+                      rows={3}
+                      maxLength={5000}
+                      value={assignmentDescription}
+                      onChange={(e) => setAssignmentDescription(e.target.value)}
+                      placeholder="Jelaskan instruksi dan ketentuan tugas..."
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Batas Pengumpulan *</span>
+                    <input
+                      type="datetime-local"
+                      required
+                      value={assignmentDeadline}
+                      onChange={(e) => setAssignmentDeadline(e.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -631,10 +733,15 @@ function MaterialsContent() {
                     >
                       {item.class.name}
                     </Link>
-                    <span className="badge inline-flex items-center gap-1.5">
-                      <MaterialFileIcon fileUrlOrName={item.fileUrl} size={13} />
-                      <span>{getFileBadge(item.fileUrl)}</span>
-                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="badge inline-flex items-center gap-1.5">
+                        <MaterialFileIcon fileUrlOrName={item.fileUrl} size={13} />
+                        <span>{getFileBadge(item.fileUrl)}</span>
+                      </span>
+                      {item.assignment && (
+                        <span className="badge badge-student">Ada Tugas</span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-start gap-2.5">
@@ -648,6 +755,20 @@ function MaterialsContent() {
                       {item.title}
                     </Link>
                   </div>
+
+                  {item.assignment && (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 text-sm">
+                      <Link
+                        href={`/assignments/${item.assignment.id}`}
+                        className="font-semibold text-[#0f3d33] hover:underline"
+                      >
+                        Tugas: {item.assignment.title} &rarr;
+                      </Link>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Batas pengumpulan: {formatDateTime(item.assignment.deadline)}
+                      </p>
+                    </div>
+                  )}
 
                   <div className="space-y-0.5 text-xs text-slate-500">
                     <p>Dosen: {item.class.lecturer?.name}</p>

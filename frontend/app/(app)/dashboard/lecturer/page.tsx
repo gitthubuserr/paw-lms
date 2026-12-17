@@ -1,6 +1,12 @@
 'use client';
 
-import { Award, BookOpen, Download, FileText } from 'lucide-react';
+import {
+  Award,
+  BookOpen,
+  ClipboardList,
+  Download,
+  FileText,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -86,6 +92,10 @@ export default function LecturerHome() {
           <Link href="/materials" className="btn">
             <FileText size={16} aria-hidden="true" />
             <span>Materi</span>
+          </Link>
+          <Link href="/assignments" className="btn">
+            <ClipboardList size={16} aria-hidden="true" />
+            <span>Tugas</span>
           </Link>
           <Link href="/grades" className="btn">
             <Award size={16} aria-hidden="true" />
@@ -215,7 +225,10 @@ export default function LecturerHome() {
                         Dikumpulkan {formatDateTime(item.submittedAt)}
                       </div>
                     </div>
-                    <Link href="/grades" className="btn">
+                    <Link
+                      href={`/grades?classId=${item.assignment.class.id}&assignmentId=${item.assignment.id}`}
+                      className="btn"
+                    >
                       Nilai Sekarang &rarr;
                     </Link>
                   </motion.li>

@@ -23,6 +23,7 @@ const materialInclude = {
       },
     },
   },
+  assignment: true,
 } satisfies Prisma.MaterialInclude;
 
 @Injectable()
@@ -38,16 +39,23 @@ export class MaterialsService {
   isValidExternalUrl(value: string): boolean {
     try {
       const parsed = new URL(value);
+
       return parsed.protocol === 'http:' || parsed.protocol === 'https:';
     } catch {
       return false;
     }
   }
 
-  private validateFileUrl(fileUrl: string, isUploadedFile: boolean): string {
+  private validateFileUrl(
+    fileUrl: string,
+    isUploadedFile: boolean,
+  ): string {
     const trimmed = fileUrl.trim();
+
     if (!trimmed) {
-      throw new BadRequestException('File atau URL materi wajib disertakan');
+      throw new BadRequestException(
+        'File atau URL materi wajib disertakan',
+      );
     }
 
     if (isUploadedFile) {
@@ -58,6 +66,7 @@ export class MaterialsService {
       ) {
         throw new BadRequestException('Path file unggahan tidak valid');
       }
+
       return trimmed;
     }
 
@@ -77,20 +86,27 @@ export class MaterialsService {
     });
 
     if (!material) {
-      throw new NotFoundException(`Materi dengan ID ${id} tidak ditemukan`);
+      throw new NotFoundException(
+        `Materi dengan ID ${id} tidak ditemukan`,
+      );
     }
 
     return material;
   }
 
-  private async assertCanReadClass(classId: number, actor: MaterialActor) {
+  private async assertCanReadClass(
+    classId: number,
+    actor: MaterialActor,
+  ) {
     const targetClass = await this.prisma.class.findUnique({
       where: { id: classId },
       select: { id: true, lecturerId: true },
     });
 
     if (!targetClass) {
-      throw new NotFoundException(`Kelas dengan ID ${classId} tidak ditemukan`);
+      throw new NotFoundException(
+        `Kelas dengan ID ${classId} tidak ditemukan`,
+      );
     }
 
     if (actor.role === 'ADMIN') {
@@ -99,8 +115,11 @@ export class MaterialsService {
 
     if (actor.role === 'LECTURER') {
       if (targetClass.lecturerId !== actor.id) {
-        throw new ForbiddenException('Anda bukan dosen pengajar kelas ini');
+        throw new ForbiddenException(
+          'Anda bukan dosen pengajar kelas ini',
+        );
       }
+
       return;
     }
 
@@ -114,7 +133,9 @@ export class MaterialsService {
     });
 
     if (!enrolled) {
-      throw new ForbiddenException('Anda tidak terdaftar di kelas ini');
+      throw new ForbiddenException(
+        'Anda tidak terdaftar di kelas ini',
+      );
     }
   }
 
@@ -130,10 +151,17 @@ export class MaterialsService {
     }
 
     let where: Prisma.MaterialWhereInput | undefined;
+
     if (actor.role === 'LECTURER') {
       where = { class: { lecturerId: actor.id } };
     } else if (actor.role === 'STUDENT') {
-      where = { class: { enrollments: { some: { studentId: actor.id } } } };
+      where = {
+        class: {
+          enrollments: {
+            some: { studentId: actor.id },
+          },
+        },
+      };
     }
 
     return this.prisma.material.findMany({
@@ -146,8 +174,13 @@ export class MaterialsService {
   async findOne(id: number, actor: MaterialActor) {
     const material = await this.findMaterialOrThrow(id);
 
-    if (actor.role === 'LECTURER' && material.class.lecturerId !== actor.id) {
-      throw new ForbiddenException('Anda bukan dosen pengajar kelas ini');
+    if (
+      actor.role === 'LECTURER' &&
+      material.class.lecturerId !== actor.id
+    ) {
+      throw new ForbiddenException(
+        'Anda bukan dosen pengajar kelas ini',
+      );
     }
 
     if (actor.role === 'STUDENT') {
@@ -159,13 +192,20 @@ export class MaterialsService {
           },
         },
       });
+
       if (!enrolled) {
-        throw new ForbiddenException('Anda tidak terdaftar di kelas ini');
+        throw new ForbiddenException(
+          'Anda tidak terdaftar di kelas ini',
+        );
       }
     }
 
     return material;
   }
+
+  // ============================================================
+  // CREATE MATERIAL + OPTIONAL ASSIGNMENT
+  // ============================================================
 
   async create(
     data: {
@@ -173,6 +213,10 @@ export class MaterialsService {
       title: string;
       fileUrl: string;
       isUploadedFile?: boolean;
+
+      assignmentTitle?: string;
+      assignmentDescription?: string;
+      assignmentDeadline?: string;
     },
     actor: MaterialActor,
   ) {
@@ -208,37 +252,92 @@ export class MaterialsService {
         );
       }
 
-      // Dosen hanya boleh mengunggah materi ke kelas yang diampu
-      if (actor.role === 'LECTURER' && targetClass.lecturerId !== actor.id) {
+      if (
+        actor.role === 'LECTURER' &&
+        targetClass.lecturerId !== actor.id
+      ) {
         throw new ForbiddenException(
           'Hanya dosen pengampu kelas ini yang berhak mengunggah materi',
         );
       }
 
-      return await this.prisma.material.create({
-        data: {
-          classId: data.classId,
-          title: data.title.trim(),
-          fileUrl: validatedFileUrl,
-        },
-        include: {
-          class: {
-            select: {
-              id: true,
-              name: true,
-              lecturerId: true,
-              lecturer: {
-                select: { id: true, name: true, email: true },
-              },
-            },
+      // Periksa apakah dosen mengirimkan data tugas.
+      const hasAssignmentData =
+        data.assignmentTitle !== undefined ||
+        data.assignmentDescription !== undefined ||
+        data.assignmentDeadline !== undefined;
+
+      let assignmentInput: {
+        title: string;
+        description: string | null;
+        deadline: Date;
+      } | null = null;
+
+      if (hasAssignmentData) {
+        const assignmentTitle = data.assignmentTitle?.trim();
+
+        if (!assignmentTitle) {
+          throw new BadRequestException(
+            'Judul tugas wajib diisi',
+          );
+        }
+
+        if (!data.assignmentDeadline) {
+          throw new BadRequestException(
+            'Batas pengumpulan tugas wajib diisi',
+          );
+        }
+
+        const deadline = new Date(data.assignmentDeadline);
+
+        if (Number.isNaN(deadline.getTime())) {
+          throw new BadRequestException(
+            'Tanggal batas pengumpulan tidak valid',
+          );
+        }
+
+        assignmentInput = {
+          title: assignmentTitle,
+          description:
+            data.assignmentDescription?.trim() || null,
+          deadline,
+        };
+      }
+
+      // Materi dan tugas disimpan dalam satu transaksi.
+      return await this.prisma.$transaction(async (tx) => {
+        const material = await tx.material.create({
+          data: {
+            classId: data.classId,
+            title: data.title.trim(),
+            fileUrl: validatedFileUrl,
           },
-        },
+        });
+
+        if (assignmentInput) {
+          await tx.assignment.create({
+            data: {
+              classId: data.classId,
+              materialId: material.id,
+              ...assignmentInput,
+            },
+          });
+        }
+
+        return tx.material.findUniqueOrThrow({
+          where: { id: material.id },
+          include: materialInclude,
+        });
       });
     } catch (error) {
       cleanupOnError();
       throw error;
     }
   }
+
+  // ============================================================
+  // UPDATE MATERIAL + OPTIONAL ASSIGNMENT
+  // ============================================================
 
   async update(
     id: number,
@@ -247,6 +346,10 @@ export class MaterialsService {
       classId?: number;
       fileUrl?: string;
       isUploadedFile?: boolean;
+
+      assignmentTitle?: string;
+      assignmentDescription?: string;
+      assignmentDeadline?: string;
     },
     actor: MaterialActor,
   ) {
@@ -265,62 +368,196 @@ export class MaterialsService {
 
       const existing = await this.findMaterialOrThrow(id);
 
-      if (actor.role === 'LECTURER' && existing.class.lecturerId !== actor.id) {
+      if (
+        actor.role === 'LECTURER' &&
+        existing.class.lecturerId !== actor.id
+      ) {
         throw new ForbiddenException(
           'Hanya dosen pengampu kelas ini yang berhak mengubah materi',
         );
       }
 
       if (data.title !== undefined && !data.title.trim()) {
-        throw new BadRequestException('Judul materi wajib diisi');
+        throw new BadRequestException(
+          'Judul materi wajib diisi',
+        );
       }
 
-      if (data.classId && data.classId !== existing.classId) {
+      // Kelas tujuan materi.
+      const targetClassId = data.classId ?? existing.classId;
+
+      // Periksa kelas tujuan apabila materi dipindahkan.
+      if (targetClassId !== existing.classId) {
         const targetClass = await this.prisma.class.findUnique({
-          where: { id: data.classId },
+          where: { id: targetClassId },
         });
+
         if (!targetClass) {
           throw new NotFoundException(
-            `Kelas dengan ID ${data.classId} tidak ditemukan`,
+            `Kelas dengan ID ${targetClassId} tidak ditemukan`,
           );
         }
-        if (actor.role === 'LECTURER' && targetClass.lecturerId !== actor.id) {
+
+        if (
+          actor.role === 'LECTURER' &&
+          targetClass.lecturerId !== actor.id
+        ) {
           throw new ForbiddenException(
             'Anda hanya dapat memindahkan materi ke kelas yang Anda ampu',
           );
         }
       }
 
+      // Validasi file baru jika ada.
       const validatedFileUrl =
         data.fileUrl !== undefined
-          ? this.validateFileUrl(data.fileUrl, Boolean(data.isUploadedFile))
+          ? this.validateFileUrl(
+              data.fileUrl,
+              Boolean(data.isUploadedFile),
+            )
           : undefined;
 
-      const updated = await this.prisma.material.update({
-        where: { id },
-        data: {
-          ...(data.title !== undefined ? { title: data.title.trim() } : {}),
-          ...(data.classId !== undefined ? { classId: data.classId } : {}),
-          ...(validatedFileUrl !== undefined
-            ? { fileUrl: validatedFileUrl }
-            : {}),
-        },
-        include: {
-          class: {
+      // Periksa apakah data tugas dikirim.
+      const hasAssignmentData =
+        data.assignmentTitle !== undefined ||
+        data.assignmentDescription !== undefined ||
+        data.assignmentDeadline !== undefined;
+
+      const normalizedAssignmentTitle =
+        data.assignmentTitle?.trim();
+
+      if (
+        data.assignmentTitle !== undefined &&
+        !normalizedAssignmentTitle
+      ) {
+        throw new BadRequestException(
+          'Judul tugas wajib diisi',
+        );
+      }
+
+      let parsedDeadline: Date | undefined;
+
+      if (data.assignmentDeadline !== undefined) {
+        parsedDeadline = new Date(data.assignmentDeadline);
+
+        if (Number.isNaN(parsedDeadline.getTime())) {
+          throw new BadRequestException(
+            'Tanggal batas pengumpulan tidak valid',
+          );
+        }
+      }
+
+      // Tugas baru harus memiliki judul dan deadline.
+      if (
+        !existing.assignment &&
+        hasAssignmentData &&
+        (!normalizedAssignmentTitle || !parsedDeadline)
+      ) {
+        throw new BadRequestException(
+          'Judul dan batas pengumpulan wajib diisi untuk membuat tugas',
+        );
+      }
+
+      // Simpan seluruh perubahan dalam satu transaksi.
+      const updated = await this.prisma.$transaction(async (tx) => {
+        // Jika materi dipindahkan dan sudah memiliki tugas,
+        // periksa apakah tugas tersebut sudah memiliki submission.
+        if (
+          targetClassId !== existing.classId &&
+          existing.assignment
+        ) {
+          const assignmentState = await tx.assignment.findUnique({
+            where: { id: existing.assignment.id },
             select: {
-              id: true,
-              name: true,
-              lecturerId: true,
-              lecturer: {
-                select: { id: true, name: true, email: true },
+              _count: {
+                select: {
+                  submissions: true,
+                },
               },
             },
+          });
+
+          if (
+            assignmentState &&
+            assignmentState._count.submissions > 0
+          ) {
+            throw new BadRequestException(
+              'Materi tidak dapat dipindahkan kelas karena tugasnya sudah memiliki pengumpulan mahasiswa',
+            );
+          }
+        }
+
+        // Update materi.
+        await tx.material.update({
+          where: { id },
+          data: {
+            ...(data.title !== undefined
+              ? { title: data.title.trim() }
+              : {}),
+            ...(data.classId !== undefined
+              ? { classId: data.classId }
+              : {}),
+            ...(validatedFileUrl !== undefined
+              ? { fileUrl: validatedFileUrl }
+              : {}),
           },
-        },
+        });
+
+        if (existing.assignment) {
+          // Materi sudah memiliki tugas: perbarui tugas yang sama.
+          const assignmentUpdateData: Prisma.AssignmentUncheckedUpdateInput =
+            {};
+
+          if (data.assignmentTitle !== undefined) {
+            assignmentUpdateData.title =
+              normalizedAssignmentTitle!;
+          }
+
+          if (data.assignmentDescription !== undefined) {
+            assignmentUpdateData.description =
+              data.assignmentDescription.trim() || null;
+          }
+
+          if (parsedDeadline !== undefined) {
+            assignmentUpdateData.deadline = parsedDeadline;
+          }
+
+          // Ikuti perubahan kelas materi apabila diperbolehkan.
+          if (targetClassId !== existing.classId) {
+            assignmentUpdateData.classId = targetClassId;
+          }
+
+          if (Object.keys(assignmentUpdateData).length > 0) {
+            await tx.assignment.update({
+              where: { id: existing.assignment.id },
+              data: assignmentUpdateData,
+            });
+          }
+        } else if (hasAssignmentData) {
+          // Materi belum memiliki tugas: buat tugas baru.
+          await tx.assignment.create({
+            data: {
+              classId: targetClassId,
+              materialId: id,
+              title: normalizedAssignmentTitle!,
+              description:
+                data.assignmentDescription?.trim() || null,
+              deadline: parsedDeadline!,
+            },
+          });
+        }
+
+        return tx.material.findUniqueOrThrow({
+          where: { id },
+          include: materialInclude,
+        });
       });
 
-      // Hapus file lokal lama setelah update DB berhasil jika file diganti
-      if (validatedFileUrl && existing.fileUrl !== validatedFileUrl) {
+      // Hapus file lama setelah transaksi database berhasil.
+      if (
+        validatedFileUrl &&
+        existing.fileUrl !== validatedFileUrl
+      ) {
         this.removeLocalFileIfExists(existing.fileUrl);
       }
 
@@ -331,6 +568,10 @@ export class MaterialsService {
     }
   }
 
+  // ============================================================
+  // DELETE MATERIAL
+  // ============================================================
+
   async remove(id: number, actor: MaterialActor) {
     if (actor.role !== 'ADMIN' && actor.role !== 'LECTURER') {
       throw new ForbiddenException(
@@ -340,26 +581,41 @@ export class MaterialsService {
 
     const existing = await this.findMaterialOrThrow(id);
 
-    if (actor.role === 'LECTURER' && existing.class.lecturerId !== actor.id) {
+    if (
+      actor.role === 'LECTURER' &&
+      existing.class.lecturerId !== actor.id
+    ) {
       throw new ForbiddenException(
         'Hanya dosen pengampu kelas ini yang berhak menghapus materi',
       );
     }
 
-    await this.prisma.material.delete({ where: { id } });
+    await this.prisma.material.delete({
+      where: { id },
+    });
+
     this.removeLocalFileIfExists(existing.fileUrl);
 
     return { message: 'Materi berhasil dihapus' };
   }
 
+  // ============================================================
+  // FILE UTILITIES
+  // ============================================================
+
   resolveLocalFilePath(fileUrl: string): string | null {
     if (!fileUrl.startsWith('/uploads/')) return null;
 
     const uploadRoot = this.getUploadRoot();
+
     const relativePath = fileUrl.slice('/uploads/'.length);
-    if (!relativePath || relativePath.includes('\0')) return null;
+
+    if (!relativePath || relativePath.includes('\0')) {
+      return null;
+    }
 
     const fullPath = path.resolve(uploadRoot, relativePath);
+
     if (
       fullPath === uploadRoot ||
       !fullPath.startsWith(`${uploadRoot}${path.sep}`)
@@ -378,11 +634,12 @@ export class MaterialsService {
 
   private removeLocalFileIfExists(fileUrl: string) {
     const fullPath = this.resolveLocalFilePath(fileUrl);
+
     if (fullPath) {
       try {
         fs.unlinkSync(fullPath);
       } catch {
-        // Abaikan jika file sudah tidak ada di disk
+        // Abaikan jika file sudah tidak ada di disk.
       }
     }
   }

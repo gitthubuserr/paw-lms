@@ -6,6 +6,7 @@ export type NavIconName =
   | 'BookOpen'
   | 'GraduationCap'
   | 'FileText'
+  | 'ClipboardList'
   | 'Award'
   | 'UserCircle';
 
@@ -55,6 +56,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/materials',
     roles: ALL,
     icon: 'FileText',
+  },
+  {
+    label: 'Tugas',
+    href: '/assignments',
+    roles: ALL,
+    icon: 'ClipboardList',
   },
   {
     label: 'Penilaian',
