@@ -103,16 +103,25 @@ export class SubmissionsService {
     if (!fileUrl.startsWith('/uploads/')) return null;
 
     const relativePath = fileUrl.replace(/^\/uploads\/+/, '');
-    if (!relativePath) return null;
+    if (!relativePath || relativePath.includes('\0')) return null;
 
     const uploadRoot = this.getUploadRoot();
     const resolved = path.resolve(uploadRoot, relativePath);
 
-    if (!resolved.startsWith(`${uploadRoot}${path.sep}`)) {
+    if (
+      resolved === uploadRoot ||
+      !resolved.startsWith(`${uploadRoot}${path.sep}`)
+    ) {
       return null;
     }
 
-    return fs.existsSync(resolved) ? resolved : null;
+    try {
+      return fs.existsSync(resolved) && fs.statSync(resolved).isFile()
+        ? resolved
+        : null;
+    } catch {
+      return null;
+    }
   }
 
   private removeLocalFileIfExists(fileUrl: string) {

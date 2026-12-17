@@ -3,7 +3,7 @@
 import { Download, ExternalLink, UploadCloud } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/components/AuthProvider';
 import { ConfirmModal } from '@/components/ConfirmModal';
@@ -43,6 +43,7 @@ function AssignmentDetailContent() {
   const [error, setError] = useState('');
 
   // Form pengumpulan mahasiswa
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [mode, setMode] = useState<'file' | 'url'>('file');
   const [file, setFile] = useState<File | null>(null);
   const [externalUrl, setExternalUrl] = useState('');
@@ -105,6 +106,9 @@ function AssignmentDetailContent() {
         await submissionsService.submitUrl(data.id, externalUrl.trim());
       }
       setFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
       setExternalUrl('');
       toast.success(
         data.mySubmission
@@ -337,6 +341,7 @@ function AssignmentDetailContent() {
                 <label className="field">
                   <span>Pilih File Tugas (Maks. 25 MB) *</span>
                   <input
+                    ref={fileInputRef}
                     type="file"
                     accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,.rar,.png,.jpg,.jpeg,.webp"
                     onChange={(e) => setFile(e.target.files?.[0] ?? null)}

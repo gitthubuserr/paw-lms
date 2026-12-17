@@ -70,7 +70,9 @@ describe('SubmissionsService', () => {
   });
 
   describe('resolveLocalFilePath (anti path traversal)', () => {
-    it('menolak path traversal keluar dari direktori uploads', () => {
+    it('menolak path traversal, root /uploads/, null-byte, dan URL eksternal', () => {
+      expect(service.resolveLocalFilePath('/uploads/')).toBeNull();
+      expect(service.resolveLocalFilePath('/uploads/submissions/a.pdf\0.txt')).toBeNull();
       expect(service.resolveLocalFilePath('/uploads/../../.env')).toBeNull();
       expect(
         service.resolveLocalFilePath('/uploads/submissions/../../../package.json'),

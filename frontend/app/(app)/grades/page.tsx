@@ -1,5 +1,6 @@
 'use client';
 
+import { Download, ExternalLink } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -20,7 +21,10 @@ import { useAuth } from '@/components/AuthProvider';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { StatSkeleton, TableSkeleton } from '@/components/Skeleton';
 import { errorMessage, request } from '@/services/api';
-import { getSubmissionOpenHref } from '@/services/submissions';
+import {
+  getSubmissionDownloadHref,
+  getSubmissionOpenHref,
+} from '@/services/submissions';
 
 type ActiveTab = 'lecturer' | 'student';
 type StatusFilter = 'all' | 'graded' | 'ungraded';
@@ -248,15 +252,69 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-function resolveSubmissionHref(submissionId: number, url: string): string | null {
-  return getSubmissionOpenHref(submissionId, url, true);
+function SubmissionFileLinks({
+  submissionId,
+  fileUrl,
+}: {
+  submissionId: number;
+  fileUrl: string;
+}) {
+  const downloadHref = getSubmissionDownloadHref(submissionId, fileUrl);
+  const openHref = getSubmissionOpenHref(submissionId, fileUrl, true);
+  const isLocal = fileUrl.startsWith('/uploads/');
+  const displayName = isLocal
+    ? decodeURIComponent(fileUrl.split('/').pop() || fileUrl)
+    : fileUrl;
+
+  if (!downloadHref && !openHref) {
+    return (
+      <code className="break-all rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
+        {fileUrl}
+      </code>
+    );
+  }
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {downloadHref && (
+        <a
+          href={downloadHref}
+          {...(!isLocal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+          className="inline-flex items-center gap-1 font-semibold text-[#0f3d33] hover:underline"
+          title={displayName}
+        >
+          <Download size={13} aria-hidden="true" />
+          <span>{isLocal ? 'Unduh' : 'Buka Tautan'}</span>
+        </a>
+      )}
+      {openHref && isLocal && (
+        <a
+          href={openHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-slate-600 hover:text-[#0f3d33] hover:underline"
+          title={`Pratinjau ${displayName}`}
+        >
+          <ExternalLink size={13} aria-hidden="true" />
+          <span>Buka</span>
+        </a>
+      )}
+      <span className="break-all font-mono text-[11px] text-slate-500">
+        {displayName}
+      </span>
+    </span>
+  );
 }
 
 function GradesContent() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
-  const initialClassParam = Number(searchParams.get('classId') ?? '');
-  const initialAssignmentParam = Number(searchParams.get('assignmentId') ?? '');
+  const rawClassParam = searchParams.get('classId');
+  const rawAssignmentParam = searchParams.get('assignmentId');
+  const initialClassParam = rawClassParam ? Number(rawClassParam) : Number.NaN;
+  const initialAssignmentParam = rawAssignmentParam
+    ? Number(rawAssignmentParam)
+    : Number.NaN;
   const isStaff = user?.role === 'ADMIN' || user?.role === 'LECTURER';
   const [staffTab, setStaffTab] = useState<ActiveTab>('lecturer');
   const activeTab: ActiveTab = isStaff ? staffTab : 'student';
@@ -347,9 +405,10 @@ function GradesContent() {
         setStudents(studentsData);
 
         if (scopedClasses.length > 0) {
-          const matchedClass = Number.isInteger(initialClassParam)
-            ? scopedClasses.find((c) => c.id === initialClassParam)
-            : undefined;
+          const matchedClass =
+            Number.isInteger(initialClassParam) && initialClassParam > 0
+              ? scopedClasses.find((c) => c.id === initialClassParam)
+              : undefined;
           setSelectedClassId(matchedClass ? matchedClass.id : scopedClasses[0].id);
         } else {
           setSelectedClassId('');
@@ -395,6 +454,7 @@ function GradesContent() {
         setAssignments(list);
         const matchedAssignment =
           Number.isInteger(initialAssignmentParam) &&
+          initialAssignmentParam > 0 &&
           targetClassId === initialClassParam
             ? list.find((a) => a.id === initialAssignmentParam)
             : undefined;
@@ -848,30 +908,12 @@ function GradesContent() {
                         ({activeSubmission.student.email})
                       </span>
                     </h2>
-                    <p className="text-xs text-slate-500">
-                      Submission #{activeSubmission.id} · Berkas:{' '}
-                      {resolveSubmissionHref(
-                        activeSubmission.id,
-                        activeSubmission.fileUrl,
-                      ) ? (
-                        <a
-                          href={
-                            resolveSubmissionHref(
-                              activeSubmission.id,
-                              activeSubmission.fileUrl,
-                            ) ?? '#'
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="break-all font-mono text-[#0f3d33] underline"
-                        >
-                          {activeSubmission.fileUrl}
-                        </a>
-                      ) : (
-                        <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
-                          {activeSubmission.fileUrl}
-                        </code>
-                      )}
+                    <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <span>Submission #{activeSubmission.id} · Berkas:</span>
+                      <SubmissionFileLinks
+                        submissionId={activeSubmission.id}
+                        fileUrl={activeSubmission.fileUrl}
+                      />
                     </p>
                   </div>
 
@@ -1189,26 +1231,11 @@ function GradesContent() {
                               </div>
                             </td>
                             <td>
-                              <div className="space-y-0.5 text-xs">
-                                {resolveSubmissionHref(sub.id, sub.fileUrl) ? (
-                                  <a
-                                    href={
-                                      resolveSubmissionHref(
-                                        sub.id,
-                                        sub.fileUrl,
-                                      ) ?? '#'
-                                    }
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="break-all font-mono text-[#0f3d33] hover:underline"
-                                  >
-                                    {sub.fileUrl}
-                                  </a>
-                                ) : (
-                                  <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
-                                    {sub.fileUrl}
-                                  </code>
-                                )}
+                              <div className="space-y-1 text-xs">
+                                <SubmissionFileLinks
+                                  submissionId={sub.id}
+                                  fileUrl={sub.fileUrl}
+                                />
                                 <p className="text-slate-500">
                                   {formatDateTime(sub.submittedAt)}
                                 </p>
@@ -1365,28 +1392,10 @@ function GradesContent() {
                           </div>
                         </td>
                         <td className="text-xs">
-                          {resolveSubmissionHref(
-                            record.submission.id,
-                            record.submission.fileUrl,
-                          ) ? (
-                            <a
-                              href={
-                                resolveSubmissionHref(
-                                  record.submission.id,
-                                  record.submission.fileUrl,
-                                ) ?? '#'
-                              }
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="break-all font-mono text-[#0f3d33] hover:underline"
-                            >
-                              {record.submission.fileUrl}
-                            </a>
-                          ) : (
-                            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
-                              {record.submission.fileUrl}
-                            </code>
-                          )}
+                          <SubmissionFileLinks
+                            submissionId={record.submission.id}
+                            fileUrl={record.submission.fileUrl}
+                          />
                         </td>
                         <td>
                           <div className="flex items-center gap-2">
