@@ -863,7 +863,7 @@ function GradesContent() {
                           }
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="font-mono text-[#0f3d33] underline"
+                          className="break-all font-mono text-[#0f3d33] underline"
                         >
                           {activeSubmission.fileUrl}
                         </a>
@@ -1200,7 +1200,7 @@ function GradesContent() {
                                     }
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="font-mono text-[#0f3d33] hover:underline"
+                                    className="break-all font-mono text-[#0f3d33] hover:underline"
                                   >
                                     {sub.fileUrl}
                                   </a>
@@ -1378,7 +1378,7 @@ function GradesContent() {
                               }
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="font-mono text-[#0f3d33] hover:underline"
+                              className="break-all font-mono text-[#0f3d33] hover:underline"
                             >
                               {record.submission.fileUrl}
                             </a>

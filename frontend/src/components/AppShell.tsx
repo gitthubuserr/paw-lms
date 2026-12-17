@@ -27,11 +27,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!drawerOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setDrawerOpenedAt(null);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [drawerOpen]);
 
   if (loading || !user) {
@@ -82,7 +87,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <Search size={15} aria-hidden="true" />
         <span className="flex-1 text-left">Cari cepat...</span>
-        <kbd className="sidebar-kbd">Ctrl+K</kbd>
+        {!isDrawer && <kbd className="sidebar-kbd">Ctrl+K</kbd>}
       </button>
 
       <nav aria-label={isDrawer ? 'Menu utama (seluler)' : 'Menu utama'}>

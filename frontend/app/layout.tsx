@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Suspense } from 'react';
 import {
   Bricolage_Grotesque,
@@ -38,6 +38,12 @@ export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s | ${APP_NAME}` },
   description:
     'Platform pembelajaran daring untuk pengelolaan kelas, materi, tugas, dan penilaian.',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#0f3d33',
 };
 
 export default function RootLayout({

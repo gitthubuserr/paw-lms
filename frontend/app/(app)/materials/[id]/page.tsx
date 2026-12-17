@@ -180,10 +180,16 @@ function MaterialDetailContent() {
 
         {isPdf && (
           <div className="pt-2">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 sm:hidden">
+              Pratinjau PDF tertanam tersedia pada layar desktop. Gunakan tombol{' '}
+              <strong>Buka di Tab Baru</strong> atau{' '}
+              <strong>Download Materi</strong> di atas untuk membaca dokumen di
+              perangkat Anda.
+            </div>
             <iframe
               src={directOpenUrl}
               title={data.title}
-              className="h-[520px] w-full rounded-lg border border-slate-200 bg-slate-50"
+              className="hidden h-[520px] w-full rounded-lg border border-slate-200 bg-slate-50 sm:block"
             />
           </div>
         )}
