@@ -384,7 +384,10 @@ function AssignmentDetailContent() {
                 Unduh berkas jawaban mahasiswa lalu berikan skor melalui halaman Penilaian.
               </p>
             </div>
-            <Link href="/grades" className="btn btn-primary">
+            <Link
+              href={`/grades?classId=${data.class.id}&assignmentId=${data.id}`}
+              className="btn btn-primary"
+            >
               Buka Penilaian
             </Link>
           </div>
@@ -462,7 +465,10 @@ function AssignmentDetailContent() {
                           )}
                         </td>
                         <td className="right">
-                          <Link href="/grades" className="link-btn">
+                          <Link
+                            href={`/grades?classId=${data.class.id}&assignmentId=${data.id}`}
+                            className="link-btn"
+                          >
                             {sub.grade ? 'Edit Nilai' : 'Beri Nilai'}
                           </Link>
                         </td>

@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { errorMessage, request } from '@/services/api';
 import { getSubmissionOpenHref } from '@/services/submissions';
@@ -208,8 +209,11 @@ function resolveSubmissionHref(submissionId: number, url: string): string | null
   return getSubmissionOpenHref(submissionId, url, true);
 }
 
-export default function GradesPage() {
+function GradesContent() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const initialClassParam = Number(searchParams.get('classId') ?? '');
+  const initialAssignmentParam = Number(searchParams.get('assignmentId') ?? '');
   const isStaff = user?.role === 'ADMIN' || user?.role === 'LECTURER';
   const [staffTab, setStaffTab] = useState<ActiveTab>('lecturer');
   const activeTab: ActiveTab = isStaff ? staffTab : 'student';
@@ -296,7 +300,10 @@ export default function GradesPage() {
         setStudents(studentsData);
 
         if (scopedClasses.length > 0) {
-          setSelectedClassId(scopedClasses[0].id);
+          const matchedClass = Number.isInteger(initialClassParam)
+            ? scopedClasses.find((c) => c.id === initialClassParam)
+            : undefined;
+          setSelectedClassId(matchedClass ? matchedClass.id : scopedClasses[0].id);
         } else {
           setSelectedClassId('');
         }
@@ -321,7 +328,7 @@ export default function GradesPage() {
     return () => {
       ignore = true;
     };
-  }, [user, isStaff]);
+  }, [user, isStaff, initialClassParam]);
 
   // Muat daftar tugas saat kelas berubah (khusus ADMIN / LECTURER)
   useEffect(() => {
@@ -339,7 +346,18 @@ export default function GradesPage() {
 
         const list = res.data.assignments ?? [];
         setAssignments(list);
-        setSelectedAssignmentId(list.length > 0 ? list[0].id : '');
+        const matchedAssignment =
+          Number.isInteger(initialAssignmentParam) &&
+          targetClassId === initialClassParam
+            ? list.find((a) => a.id === initialAssignmentParam)
+            : undefined;
+        setSelectedAssignmentId(
+          matchedAssignment
+            ? matchedAssignment.id
+            : list.length > 0
+              ? list[0].id
+              : '',
+        );
         if (list.length === 0) {
           setAssignmentGrades(null);
         }
@@ -362,7 +380,7 @@ export default function GradesPage() {
     return () => {
       ignore = true;
     };
-  }, [isStaff, selectedClassId]);
+  }, [isStaff, selectedClassId, initialClassParam, initialAssignmentParam]);
 
   // Muat data penilaian per tugas (khusus ADMIN / LECTURER)
   useEffect(() => {
@@ -1171,5 +1189,13 @@ export default function GradesPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function GradesPage() {
+  return (
+    <Suspense fallback={<p className="muted">Memuat halaman penilaian...</p>}>
+      <GradesContent />
+    </Suspense>
   );
 }

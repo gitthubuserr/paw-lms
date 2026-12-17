@@ -74,6 +74,9 @@ export default function LecturerHome() {
           <Link href="/materials" className="btn">
             Materi
           </Link>
+          <Link href="/assignments" className="btn">
+            Tugas
+          </Link>
           <Link href="/grades" className="btn">
             Penilaian
           </Link>
@@ -152,7 +155,10 @@ export default function LecturerHome() {
                         Dikumpulkan {formatDateTime(item.submittedAt)}
                       </div>
                     </div>
-                    <Link href="/grades" className="btn">
+                    <Link
+                      href={`/grades?classId=${item.assignment.class.id}&assignmentId=${item.assignment.id}`}
+                      className="btn"
+                    >
                       Nilai Sekarang &rarr;
                     </Link>
                   </li>
