@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { errorMessage, request } from '@/services/api';
+import { getSubmissionOpenHref } from '@/services/submissions';
 
 type ActiveTab = 'lecturer' | 'student';
 type StatusFilter = 'all' | 'graded' | 'ungraded';
@@ -203,8 +204,8 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-function isSafeFileHref(url: string): boolean {
-  return url.startsWith('/uploads/') || /^https?:\/\//i.test(url);
+function resolveSubmissionHref(submissionId: number, url: string): string | null {
+  return getSubmissionOpenHref(submissionId, url, true);
 }
 
 export default function GradesPage() {
@@ -746,9 +747,17 @@ export default function GradesPage() {
                   </h2>
                   <p className="text-xs text-slate-500">
                     Submission #{activeSubmission.id} · Berkas:{' '}
-                    {isSafeFileHref(activeSubmission.fileUrl) ? (
+                    {resolveSubmissionHref(
+                      activeSubmission.id,
+                      activeSubmission.fileUrl,
+                    ) ? (
                       <a
-                        href={activeSubmission.fileUrl}
+                        href={
+                          resolveSubmissionHref(
+                            activeSubmission.id,
+                            activeSubmission.fileUrl,
+                          ) ?? '#'
+                        }
                         target="_blank"
                         rel="noopener noreferrer"
                         className="font-mono text-[#0f3d33] underline"
@@ -939,9 +948,14 @@ export default function GradesPage() {
                             </td>
                             <td>
                               <div className="space-y-0.5 text-xs">
-                                {isSafeFileHref(sub.fileUrl) ? (
+                                {resolveSubmissionHref(sub.id, sub.fileUrl) ? (
                                   <a
-                                    href={sub.fileUrl}
+                                    href={
+                                      resolveSubmissionHref(
+                                        sub.id,
+                                        sub.fileUrl,
+                                      ) ?? '#'
+                                    }
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="font-mono text-[#0f3d33] hover:underline"
@@ -1099,9 +1113,17 @@ export default function GradesPage() {
                           </div>
                         </td>
                         <td className="text-xs">
-                          {isSafeFileHref(record.submission.fileUrl) ? (
+                          {resolveSubmissionHref(
+                            record.submission.id,
+                            record.submission.fileUrl,
+                          ) ? (
                             <a
-                              href={record.submission.fileUrl}
+                              href={
+                                resolveSubmissionHref(
+                                  record.submission.id,
+                                  record.submission.fileUrl,
+                                ) ?? '#'
+                              }
                               target="_blank"
                               rel="noopener noreferrer"
                               className="font-mono text-[#0f3d33] hover:underline"

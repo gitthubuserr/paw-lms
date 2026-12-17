@@ -4,6 +4,7 @@ import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AssignmentsModule } from './assignments/assignments.module';
 import { AuthModule } from './auth/auth.module';
 import { ClassesModule } from './classes/classes.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -16,6 +17,7 @@ import { GradesModule } from './grades/grades.module';
 import { HealthController } from './health.controller';
 import { MaterialsModule } from './materials/materials.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { SubmissionsModule } from './submissions/submissions.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -37,6 +39,8 @@ import { UsersModule } from './users/users.module';
     EnrollmentsModule,
     GradesModule,
     MaterialsModule,
+    AssignmentsModule,
+    SubmissionsModule,
     DashboardModule,
   ],
   controllers: [AppController, HealthController],
