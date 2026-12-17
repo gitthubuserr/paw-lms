@@ -92,12 +92,30 @@ async function upsertUser(params: {
   identityNumber?: string;
   isActive?: boolean;
 }) {
-  const password = await bcrypt.hash(params.password, BCRYPT_ROUNDS);
-  return prisma.user.upsert({
+  const existing = await prisma.user.findUnique({
     where: { email: params.email },
-    // update kosong agar seed idempoten tanpa menimpa perubahan password/profil
-    update: {},
-    create: {
+  });
+
+  if (existing) {
+    // Hanya perbaiki akun lama yang password-nya belum berupa hash bcrypt valid
+    if (!existing.password.startsWith('$2')) {
+      const password = await bcrypt.hash(params.password, BCRYPT_ROUNDS);
+      return prisma.user.update({
+        where: { id: existing.id },
+        data: {
+          password,
+          ...(params.identityNumber && !existing.identityNumber
+            ? { identityNumber: params.identityNumber }
+            : {}),
+        },
+      });
+    }
+    return existing;
+  }
+
+  const password = await bcrypt.hash(params.password, BCRYPT_ROUNDS);
+  return prisma.user.create({
+    data: {
       name: params.name,
       email: params.email,
       password,
