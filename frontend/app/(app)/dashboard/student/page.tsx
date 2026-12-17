@@ -71,6 +71,9 @@ export default function StudentHome() {
           <Link href="/materials" className="btn">
             Materi
           </Link>
+          <Link href="/assignments" className="btn">
+            Tugas
+          </Link>
           <Link href="/grades" className="btn">
             Rekap Nilai
           </Link>
@@ -116,8 +119,8 @@ export default function StudentHome() {
             <section className="panel space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2>Tugas dengan Tenggat Terdekat</h2>
-                <Link href="/my-classes" className="text-sm font-medium hover:underline">
-                  Kelas saya &rarr;
+                <Link href="/assignments" className="text-sm font-medium hover:underline">
+                  Semua tugas &rarr;
                 </Link>
               </div>
 
@@ -134,7 +137,7 @@ export default function StudentHome() {
                     >
                       <div className="space-y-1">
                         <Link
-                          href={`/classes/${item.class.id}`}
+                          href={`/assignments/${item.id}`}
                           className="font-semibold text-slate-900 hover:text-[#0f3d33] hover:underline"
                         >
                           {item.title}

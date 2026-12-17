@@ -20,6 +20,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Daftar Kelas', href: '/classes', roles: ALL },
   { label: 'Kelas Saya', href: '/my-classes', roles: ['STUDENT'] },
   { label: 'Materi', href: '/materials', roles: ALL },
+  { label: 'Tugas', href: '/assignments', roles: ALL },
   { label: 'Penilaian', href: '/grades', roles: ALL },
   { label: 'Profil', href: '/profile', roles: ALL },
 ];

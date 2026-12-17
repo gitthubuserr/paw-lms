@@ -815,9 +815,12 @@ function MaterialsContent() {
 
                   {item.assignment && (
                     <div className="rounded-md bg-slate-50 p-3 text-sm">
-                      <p className="font-semibold text-slate-800">
-                        Tugas: {item.assignment.title}
-                      </p>
+                      <Link
+                        href={`/assignments/${item.assignment.id}`}
+                        className="font-semibold text-[#0f3d33] hover:underline"
+                      >
+                        Tugas: {item.assignment.title} &rarr;
+                      </Link>
 
                       <p className="mt-1 text-xs text-slate-500">
                         Batas pengumpulan:{' '}
